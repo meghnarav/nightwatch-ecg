@@ -485,3 +485,47 @@ def test_upload_validation_and_export(monkeypatch, tmp_path):
         assert exported.status_code == 200
         assert "application/json" in exported.headers["content-type"]
         assert exported.json()["total_minutes"] == 2
+
+
+def test_worker_run_inference_temporal_context_and_meta(tmp_path):
+    from worker.worker import load_model_threshold, run_inference
+
+    model = build_model("temporal_context", use_dp=False)
+    model.eval()
+    rng = np.random.default_rng(7)
+    windows = rng.normal(0.0, 1.0, size=(5, WINDOW_SAMPLES)).astype(np.float32)
+
+    heartbeats = []
+    probs = run_inference(model, windows, heartbeat_cb=lambda: heartbeats.append(1))
+    assert probs.shape == (5,)
+    assert probs.dtype == np.float32
+    assert np.all(np.isfinite(probs))
+    assert np.all((probs >= 0.0) & (probs <= 1.0))
+    assert len(heartbeats) == 1
+
+    ckpt = tmp_path / "best_model.pt"
+    ckpt.write_bytes(b"")
+    meta = tmp_path / "best_model_meta.json"
+    meta.write_text(json.dumps({"validation_operating_point": {"threshold": 0.42}}))
+    assert load_model_threshold(str(ckpt), fallback=0.5) == pytest.approx(0.42)
+
+
+def test_fixed_pos_weight_matches_nondp_and_dp(tmp_path):
+    patients = _synthetic_patients(count=9, minutes=4)
+    smap = {r: r for r in patients}
+    run_federated_training(
+        patients=patients,
+        model_name="cnn",
+        strategy="fedavg",
+        rounds=1,
+        local_epochs=1,
+        batch_size=2,
+        use_dp=False,
+        fixed_pos_weight=1.0,
+        seed=42,
+        output_dir=str(tmp_path),
+        subject_map=smap,
+    )
+    cfg = json.loads((tmp_path / "config.json").read_text())
+    assert all(v == pytest.approx(1.0) for v in cfg["pos_weight_per_client"].values())
+

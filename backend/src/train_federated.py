@@ -174,6 +174,7 @@ def run_federated_training(
     output_dir="",
     clinics=None,
     subject_map=None,
+    fixed_pos_weight: float | None = None,
 ):
     """Compare centralized, local_only, fedavg, fedprox, and fedavg_personalized.
 
@@ -226,7 +227,11 @@ def run_federated_training(
 
     if strategy == "centralized":
         pooled_data = combine_patients(patients, train_ids, temporal=temporal)
-        pw = compute_pos_weight(pooled_data, device)
+        pw = (
+            torch.tensor(float(fixed_pos_weight), dtype=torch.float32, device=device)
+            if fixed_pos_weight is not None
+            else compute_pos_weight(pooled_data, device)
+        )
         pooled_loader = DataLoader(pooled_data, batch_size=batch_size, shuffle=True)
         opt = torch.optim.Adam(global_model.parameters(), lr=learning_rate)
         runtimes = [
@@ -246,9 +251,14 @@ def run_federated_training(
     else:
         # One persistent PrivacyEngine/accountant per clinic across ALL rounds.
         # Compute pos_weight per client (never pooled across clinics); fix to 1.0
-        # under DP so raw client label counts never leak outside DP accounting.
+        # under DP (or --fixed-pos-weight for matched non-DP vs DP comparisons).
         runtimes = []
-        if effective_dp:
+        if fixed_pos_weight is not None:
+            print(
+                f"pos_weight: fixed to {float(fixed_pos_weight)} (explicit override)",
+                flush=True,
+            )
+        elif effective_dp:
             print(
                 "pos_weight: fixed to 1.0 under DP (avoids leaking client label counts "
                 "outside DP accounting)",
@@ -260,7 +270,11 @@ def run_federated_training(
                 local_model.parameters(), lr=learning_rate
             )
             local_data = combine_patients(patients, parts["train"], temporal=temporal)
-            if effective_dp:
+            if fixed_pos_weight is not None:
+                client_pw = torch.tensor(
+                    float(fixed_pos_weight), dtype=torch.float32, device=device
+                )
+            elif effective_dp:
                 client_pw = torch.tensor(1.0, dtype=torch.float32, device=device)
             else:
                 client_pw = compute_pos_weight(local_data, device)
@@ -612,10 +626,11 @@ def run_dp_sweep(
     seed=42,
     clinics=None,
     subject_map=None,
+    fixed_pos_weight: float | None = 1.0,
     output_dir="",
     plot_path="results/privacy_vs_utility.png",
 ):
-    """Run DP sweep on fedavg with identical clinics/test records across all runs."""
+    """Run DP sweep on fedavg with identical clinics, test records, and pos_weight."""
     sweep_results = []
     for nm in noise_multipliers:
         use_dp = nm > 0.0
@@ -636,6 +651,7 @@ def run_dp_sweep(
             seed=seed,
             clinics=clinics,
             subject_map=subject_map,
+            fixed_pos_weight=fixed_pos_weight,
             output_dir=run_dir,
         )
         sweep_results.append(
@@ -680,6 +696,12 @@ def main():
     parser.add_argument("--delta", type=float, default=1e-5)
     parser.add_argument("--folds-path", required=True)
     parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
+    parser.add_argument(
+        "--fixed-pos-weight",
+        type=float,
+        default=None,
+        help="Fix pos_weight across clients (e.g. 1.0 to match DP vs non-DP fedavg)",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="")
     parser.add_argument("--plot-out", default="results/privacy_vs_utility.png")
@@ -688,6 +710,7 @@ def main():
     patients = load_patients(args.data_dir)
     clinic_splits, _, subject_map = load_folds(args.folds_path, regime=args.regime)
     if args.noise_multipliers is not None:
+        sweep_pw = 1.0 if args.fixed_pos_weight is None else args.fixed_pos_weight
         sweep = run_dp_sweep(
             patients=patients,
             noise_multipliers=args.noise_multipliers,
@@ -702,6 +725,7 @@ def main():
             seed=args.seed,
             clinics=clinic_splits,
             subject_map=subject_map,
+            fixed_pos_weight=sweep_pw,
             output_dir=args.output_dir or "runs/dp_sweep",
             plot_path=args.plot_out,
         )
@@ -728,6 +752,7 @@ def main():
         output_dir=out_dir,
         clinics=clinic_splits,
         subject_map=subject_map,
+        fixed_pos_weight=args.fixed_pos_weight,
     )
 
 

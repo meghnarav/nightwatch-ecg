@@ -2,6 +2,7 @@
 
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 
 from sqlalchemy import (
     DateTime,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./apnea_jobs.db")
@@ -87,18 +89,21 @@ def init_db(target_engine=None) -> None:
 def fail_exhausted_jobs(session: Session, now: datetime | None = None) -> int:
     """Mark stale jobs whose lease expired and retries are exhausted as failed."""
     ts = now or utcnow()
-    result = session.execute(
-        update(AnalysisJob)
-        .where(
-            AnalysisJob.status == "running",
-            AnalysisJob.lease_expires_at < ts,
-            AnalysisJob.attempts >= AnalysisJob.max_attempts,
-        )
-        .values(
-            status="failed",
-            error="worker lease expired and max attempts exceeded",
-            updated_at=ts,
-        )
+    result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(AnalysisJob)
+            .where(
+                AnalysisJob.status == "running",
+                AnalysisJob.lease_expires_at < ts,
+                AnalysisJob.attempts >= AnalysisJob.max_attempts,
+            )
+            .values(
+                status="failed",
+                error="worker lease expired and max attempts exceeded",
+                updated_at=ts,
+            )
+        ),
     )
     session.commit()
     return int(result.rowcount or 0)
@@ -155,16 +160,24 @@ def extend_job_lease(
     job_id: str,
     worker_id: str,
     lease_seconds: int = 120,
-) -> None:
-    """Refresh heartbeat_at and lease_expires_at while a job is running."""
+) -> bool:
+    """Refresh heartbeat_at and lease_expires_at; returns True if still owned."""
     ts = utcnow()
-    session.execute(
-        update(AnalysisJob)
-        .where(AnalysisJob.id == job_id, AnalysisJob.worker_id == worker_id)
-        .values(
-            heartbeat_at=ts,
-            lease_expires_at=ts + timedelta(seconds=lease_seconds),
-            updated_at=ts,
-        )
+    result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(AnalysisJob)
+            .where(
+                AnalysisJob.id == job_id,
+                AnalysisJob.worker_id == worker_id,
+                AnalysisJob.status == "running",
+            )
+            .values(
+                heartbeat_at=ts,
+                lease_expires_at=ts + timedelta(seconds=lease_seconds),
+                updated_at=ts,
+            )
+        ),
     )
     session.commit()
+    return int(result.rowcount or 0) > 0

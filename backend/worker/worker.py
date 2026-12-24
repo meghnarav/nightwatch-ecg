@@ -53,6 +53,30 @@ def _log_json(**fields):
     logger.info(json.dumps(fields, default=str))
 
 
+def load_model_threshold(
+    model_path: str | None = None,
+    fallback: float | None = None,
+) -> float | None:
+    """Load validation threshold from sidecar best_model_meta.json if present."""
+    path_str = MODEL_PATH if model_path is None else model_path
+    if not path_str:
+        return fallback
+    meta_path = Path(path_str).with_name("best_model_meta.json")
+    if not meta_path.is_file():
+        return fallback
+    try:
+        meta = json.loads(meta_path.read_text())
+    except Exception:
+        return fallback
+    for key in ("locked_threshold", "threshold"):
+        if meta.get(key) is not None:
+            return float(meta[key])
+    val_op = meta.get("validation_operating_point")
+    if isinstance(val_op, dict) and val_op.get("threshold") is not None:
+        return float(val_op["threshold"])
+    return fallback
+
+
 def load_inference_model(
     model_path: str | None = None,
     model_arch: str | None = None,
@@ -86,7 +110,11 @@ def load_inference_model(
     return model, (model_version or MODEL_VERSION)
 
 
-def run_inference(model: torch.nn.Module, windows: np.ndarray) -> np.ndarray:
+def run_inference(
+    model: torch.nn.Module,
+    windows: np.ndarray,
+    heartbeat_cb=None,
+) -> np.ndarray:
     inputs = (
         build_temporal_windows(windows, half_context=2)
         if isinstance(model, TemporalContextModel)
@@ -95,6 +123,8 @@ def run_inference(model: torch.nn.Module, windows: np.ndarray) -> np.ndarray:
     probs = []
     with torch.no_grad():
         for start in range(0, len(inputs), 32):
+            if heartbeat_cb is not None:
+                heartbeat_cb()
             batch = torch.from_numpy(inputs[start : start + 32]).float()
             out = torch.sigmoid(model(batch)).cpu().numpy()
             probs.extend(np.atleast_1d(out))
@@ -106,11 +136,12 @@ def process_next_job(
     model: torch.nn.Module | None = None,
     worker_id: str | None = None,
     lease_seconds: int = LEASE_SECONDS,
+    model_path: str | None = None,
 ) -> str | None:
     """Claim and process a single queued or stale job; returns job_id or None."""
     active_worker = worker_id or f"{socket.gethostname()}-{os.getpid()}"
     if model is None:
-        model, _ = load_inference_model()
+        model, _ = load_inference_model(model_path=model_path)
 
     session = session_factory()
     try:
@@ -121,6 +152,16 @@ def process_next_job(
             return None
 
         job_id = job.id
+        lease_lost = False
+
+        def _refresh_lease() -> None:
+            nonlocal lease_lost
+            if not extend_job_lease(session, job_id, active_worker, lease_seconds):
+                lease_lost = True
+                raise RuntimeError(
+                    f"lost lease for job {job_id} (worker={active_worker})"
+                )
+
         try:
             payload = (
                 session.query(JobPayload).filter(JobPayload.job_id == job_id).first()
@@ -131,13 +172,21 @@ def process_next_job(
             signal = np.frombuffer(payload.signal_bytes, dtype=np.float32)
             # Identical shared preprocessing entrypoint used by training.
             prep = preprocess_signal(signal, labels=None, sample_rate=job.sample_rate)
-            extend_job_lease(session, job_id, active_worker, lease_seconds)
+            _refresh_lease()
 
-            probs = run_inference(model, prep["windows"])
+            probs = run_inference(model, prep["windows"], heartbeat_cb=_refresh_lease)
+            sidecar_thr = load_model_threshold(
+                model_path=model_path, fallback=float(job.locked_threshold)
+            )
+            locked_thr = (
+                float(sidecar_thr)
+                if sidecar_thr is not None
+                else float(job.locked_threshold)
+            )
             rate = apnea_rate_summary(
                 probs,
                 quality_ok=prep["quality_ok"],
-                threshold=float(job.locked_threshold),
+                threshold=locked_thr,
             )
             minutes = [
                 {
@@ -145,9 +194,7 @@ def process_next_job(
                     "apnea_prob": round(float(probs[i]), 4),
                     "quality_ok": bool(prep["quality_ok"][i]),
                     "quality_reason": prep["quality_reasons"][i],
-                    "flagged": bool(
-                        prep["quality_ok"][i] and probs[i] >= job.locked_threshold
-                    ),
+                    "flagged": bool(prep["quality_ok"][i] and probs[i] >= locked_thr),
                 }
                 for i in range(len(probs))
             ]
@@ -155,19 +202,33 @@ def process_next_job(
                 "job_id": job_id,
                 "model_version": job.model_version,
                 "sample_rate": job.sample_rate,
-                "locked_threshold": float(job.locked_threshold),
+                "locked_threshold": locked_thr,
                 **rate,
                 "minutes": minutes,
                 "disclaimer": "Not for clinical use. Research prototype only.",
             }
             refreshed = (
-                session.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
+                session.query(AnalysisJob)
+                .filter(
+                    AnalysisJob.id == job_id,
+                    AnalysisJob.worker_id == active_worker,
+                    AnalysisJob.status == "running",
+                )
+                .first()
             )
-            if refreshed is not None:
-                refreshed.status = "completed"
-                refreshed.result_json = json.dumps(result)
-                refreshed.error = None
-                refreshed.lease_expires_at = None
+            if refreshed is None:
+                lease_lost = True
+                session.rollback()
+                _log_json(
+                    event="job_lease_lost",
+                    job_id=job_id,
+                    worker_id=active_worker,
+                )
+                return job_id
+            refreshed.status = "completed"
+            refreshed.result_json = json.dumps(result)
+            refreshed.error = None
+            refreshed.lease_expires_at = None
             session.delete(payload)
             session.commit()
             _log_json(
@@ -180,7 +241,22 @@ def process_next_job(
             return job_id
         except Exception as exc:
             session.rollback()
-            failed = session.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
+            if lease_lost:
+                _log_json(
+                    event="job_lease_lost",
+                    job_id=job_id,
+                    worker_id=active_worker,
+                    error=str(exc),
+                )
+                return job_id
+            failed = (
+                session.query(AnalysisJob)
+                .filter(
+                    AnalysisJob.id == job_id,
+                    AnalysisJob.worker_id == active_worker,
+                )
+                .first()
+            )
             if failed is not None:
                 if failed.attempts >= failed.max_attempts:
                     failed.status = "failed"
