@@ -145,3 +145,37 @@ def test_committed_folds_have_zero_suspected_subject_overlap():
     assert folds_data["record_to_subject"] == rts
     for regime in ("balanced", "skewed"):
         assert_zero_leakage(folds_data["regimes"][regime], rts)
+
+
+def test_6fold_cv_splits_four_groups_each_zero_overlap():
+    from pathlib import Path
+
+    from backend.src.run_cv import build_cv_clinic_folds
+
+    smap_path = Path("results/subject_map.json")
+    if not smap_path.exists():
+        pytest.skip("results/subject_map.json not generated")
+    smap = json.loads(smap_path.read_text())
+    clusters = smap["subject_clusters"]
+    rts = smap["record_to_subject"]
+
+    folds = build_cv_clinic_folds(clusters, n_folds=6, clinic_count=3, seed=42)
+    assert len(folds) == 6
+    seen_test_subjs: set[str] = set()
+    for clinics in folds:
+        assert_zero_leakage(clinics, rts)
+        fold_test_subjs = {
+            rts[r] for parts in clinics.values() for r in parts["test"]
+        }
+        assert len(fold_test_subjs) == 4
+        assert seen_test_subjs.isdisjoint(fold_test_subjs)
+        seen_test_subjs.update(fold_test_subjs)
+        # c05/c06 duplicate pair must always remain in the same clinic & split.
+        loc = {
+            r: (clinic, split)
+            for clinic, parts in clinics.items()
+            for split, rids in parts.items()
+            for r in rids
+        }
+        assert loc["c05"] == loc["c06"]
+    assert seen_test_subjs == set(clusters.keys())
