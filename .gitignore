@@ -3,5 +3,10 @@ __pycache__/
 *.pt
 data/raw/
 data/processed/
+runs/
 *.npy
+*.db
 *.log
+node_modules/
+.next/
+*.tsbuildinfo
