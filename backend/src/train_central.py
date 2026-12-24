@@ -19,8 +19,8 @@ try:
         tune_threshold,
     )
     from .models import MODEL_CLASSES, build_model, build_temporal_windows
-    from .preprocess import assess_signal_quality, split_patient_ids
-    from .splits import DEFAULT_FOLDS_PATH, load_folds
+    from .preprocess import assess_signal_quality
+    from .splits import load_folds
 except ImportError:
     from evaluate import (
         compute_classification_report,
@@ -28,8 +28,8 @@ except ImportError:
         tune_threshold,
     )
     from models import MODEL_CLASSES, build_model, build_temporal_windows
-    from preprocess import assess_signal_quality, split_patient_ids
-    from splits import DEFAULT_FOLDS_PATH, load_folds
+    from preprocess import assess_signal_quality
+    from splits import load_folds
 
 OPTIMIZERS = {
     "sgd": torch.optim.SGD,
@@ -141,7 +141,7 @@ def select_device(use_dp: bool = False) -> torch.device:
 
 
 def selection_score(report: dict) -> float:
-    """Validation selection metric: PR-AUC preferred, then ROC-AUC, then F1."""
+    """Validation selection score: prefers ROC-AUC, then PR-AUC, then F1."""
     for key in ("roc_auc", "pr_auc", "f1"):
         val = report.get(key)
         if val is not None and not math.isnan(float(val)):
@@ -353,17 +353,14 @@ def main():
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--pos-weight", default="auto")
-    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--folds-path", required=True)
     parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="")
     args = parser.parse_args()
 
     patients = load_patients(args.data_dir)
-    if args.folds_path and Path(args.folds_path).exists():
-        _, splits, _ = load_folds(args.folds_path, regime=args.regime)
-    else:
-        splits = split_patient_ids(list(patients), seed=args.seed)
+    _, splits, _ = load_folds(args.folds_path, regime=args.regime)
     out_dir = args.output_dir or f"runs/central_{args.model}_{args.optimizer}"
     _, payload = train_central_model(
         patients=patients,

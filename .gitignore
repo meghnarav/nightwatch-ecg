@@ -10,3 +10,5 @@ runs/
 node_modules/
 .next/
 *.tsbuildinfo
+.env*
+!.env.example

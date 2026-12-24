@@ -5,6 +5,7 @@ ModuleValidator.fix() rewriting is required.
 """
 
 import numpy as np
+import torch
 from torch import nn
 
 DP_SCOPE_MESSAGE = (
@@ -79,8 +80,10 @@ class CNN1DBiLSTM(nn.Module):
 
     def forward(self, x):
         features = self.pool(self.encoder(x)).transpose(1, 2)
-        sequence, _ = self.recurrent(features)
-        return self.classifier(sequence[:, -1]).squeeze(-1)
+        _, (h_n, _) = self.recurrent(features)
+        # Concatenate final forward (h_n[-2]) and backward (h_n[-1]) hidden states.
+        combined = torch.cat([h_n[-2], h_n[-1]], dim=-1)
+        return self.classifier(combined).squeeze(-1)
 
 
 class TemporalContextModel(nn.Module):
@@ -99,12 +102,15 @@ class TemporalContextModel(nn.Module):
         )
 
     def forward(self, x):
-        if x.ndim == 2:
-            if x.shape[1] % self.context_minutes != 0:
-                raise ValueError(
-                    f"input length {x.shape[1]} not divisible by {self.context_minutes}"
-                )
-            x = x.view(x.shape[0], self.context_minutes, -1)
+        if x.ndim != 3:
+            raise ValueError(
+                "TemporalContextModel expects 3D input "
+                f"(batch, context_minutes, samples), got shape {tuple(x.shape)}"
+            )
+        if x.shape[1] != self.context_minutes:
+            raise ValueError(
+                f"expected context_minutes={self.context_minutes}, got {x.shape[1]}"
+            )
         pooled = self.pool(self.encoder(x)).squeeze(-1)
         return self.head(pooled).squeeze(-1)
 

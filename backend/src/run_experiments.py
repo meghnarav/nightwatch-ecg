@@ -10,16 +10,16 @@ try:
     from .baseline_hrv import run_hrv_group_kfold
     from .evaluate import summarize_across_folds
     from .models import DP_SCOPE_MESSAGE, MODEL_CLASSES
-    from .preprocess import WINDOW_SAMPLES, preprocess_signal, split_patient_ids
-    from .splits import DEFAULT_FOLDS_PATH, load_folds
+    from .preprocess import WINDOW_SAMPLES, preprocess_signal
+    from .splits import load_folds
     from .train_central import json_safe, load_patients, train_central_model
     from .train_federated import run_dp_sweep, run_federated_training
 except ImportError:
     from baseline_hrv import run_hrv_group_kfold
     from evaluate import summarize_across_folds
     from models import DP_SCOPE_MESSAGE, MODEL_CLASSES
-    from preprocess import WINDOW_SAMPLES, preprocess_signal, split_patient_ids
-    from splits import DEFAULT_FOLDS_PATH, load_folds
+    from preprocess import WINDOW_SAMPLES, preprocess_signal
+    from splits import load_folds
     from train_central import json_safe, load_patients, train_central_model
     from train_federated import run_dp_sweep, run_federated_training
 
@@ -52,7 +52,7 @@ def main():
     parser.add_argument(
         "--noise_multipliers", nargs="+", type=float, default=[0.0, 0.5, 1.0, 2.0]
     )
-    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--folds-path", required=True)
     parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--secure_mode", action="store_true")
     parser.add_argument("--synthetic", action="store_true")
@@ -64,16 +64,10 @@ def main():
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    clinic_splits = None
-    if not args.synthetic and args.folds_path and Path(args.folds_path).exists():
-        clinic_splits, splits, _ = load_folds(args.folds_path, regime=args.regime)
-    else:
-        splits = split_patient_ids(list(patients), seed=args.seeds[0])
+    clinic_splits, splits, _ = load_folds(args.folds_path, regime=args.regime)
 
-    # 1. HRV baseline across subject-grouped folds.
-    hrv = run_hrv_group_kfold(
-        patients, n_splits=min(3, len(patients)), seed=args.seeds[0]
-    )
+    # 1. HRV baseline on the exact same canonical folds.
+    hrv = run_hrv_group_kfold(patients, clinic_splits=clinic_splits)
 
     # 2. Centralized comparison: pick the single best model STRICTLY on validation.
     central_comparison = {}
@@ -116,6 +110,7 @@ def main():
                 batch_size=args.batch_size,
                 seed=seed,
                 clinics=clinic_splits,
+                output_dir=str(out / f"{strategy}_seed_{seed}"),
             )
             filtered_runs.append(payload["test"])
             all_runs.append(payload["test_all_minutes"])
@@ -124,7 +119,7 @@ def main():
             "all_minutes": summarize_across_folds(all_runs),
         }
 
-    # 4. DP sweep on fedavg with persistent per-client accountant.
+    # 4. DP sweep on fedavg with exact same canonical folds & persistent accountant.
     plot_path = out / "privacy_vs_utility.png"
     dp_sweep = run_dp_sweep(
         patients=patients,
@@ -135,6 +130,8 @@ def main():
         batch_size=args.batch_size,
         secure_mode=args.secure_mode,
         seed=args.seeds[0],
+        clinics=clinic_splits,
+        output_dir=str(out / "dp_sweep"),
         plot_path=str(plot_path),
     )
 

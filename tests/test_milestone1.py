@@ -8,6 +8,7 @@ import pytest
 from backend.src.evaluate import tune_threshold
 from backend.src.run_milestone1 import (
     _make_synthetic_dataset,
+    _parse_metadata_rows,
     apply_quality_gate,
     assert_zero_leakage,
     build_subject_map,
@@ -36,6 +37,38 @@ def test_zero_subject_overlap_both_regimes(regime):
     corrupted["clinic_1"]["test"].append(leaked_rec)
     with pytest.raises(AssertionError):
         assert_zero_leakage(corrupted, rts)
+
+
+def test_parse_additional_information_columns_exact(tmp_path):
+    sample = (
+        "Record\tLength\tnon-apn\tapnea\thours\tAI\tHI\tAHI\tAge\tSex\theight\tweight\n"
+        "a01\t490\t20\t470\t9\t12.5\t57.1\t69.6\t51\tM\t175\t102\n"
+        "a14\t510\t127\t383\t8\t17.3\t37.4\t54.7\t51\tM\t175\t102\n"
+        "c05\t467\t464\t3\t0\t0\t0\t0\t28\tF\t169\t57\n"
+        "c06\t469\t468\t1\t0\t0\t0.25\t0.25\t28\tF\t171\t65\n"
+    )
+    (tmp_path / "additional-information.txt").write_text(sample)
+    meta, _ = _parse_metadata_rows(tmp_path)
+    assert meta["a01"]["age"] == 51.0
+    assert meta["a01"]["sex"] == "M"
+    assert meta["a01"]["height"] == 175.0
+    assert meta["a01"]["weight"] == 102.0
+    # Must NOT grab Length / non-apn / apnea columns.
+    assert meta["a01"]["age"] != 490.0
+    assert meta["a01"]["height"] != 20.0
+    assert meta["a01"]["weight"] != 470.0
+
+    smap = build_subject_map(["a01", "a14", "c05", "c06"], data_dir=tmp_path)
+    assert smap["record_to_subject"]["c05"] == smap["record_to_subject"]["c06"]
+    assert smap["record_to_subject"]["a01"] == smap["record_to_subject"]["a14"]
+    labels = {p["label"] for p in smap["ambiguous_pairs"]}
+    assert "forced_duplicate_recording" in labels
+    assert "suspected_subject_group" in labels
+
+
+def test_missing_additional_information_fails_loudly(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        _parse_metadata_rows(tmp_path)
 
 
 def test_ambiguous_metadata_pairs_grouped_together():

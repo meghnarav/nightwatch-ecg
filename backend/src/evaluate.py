@@ -40,7 +40,9 @@ def apnea_rate_summary(probabilities, quality_ok=None, threshold=0.5):
     flagged_minutes = int(np.sum((probs >= threshold) & mask))
     scorable_hours = scorable_minutes / 60.0
     apnea_min_per_hr = (
-        round(float(flagged_minutes / scorable_hours), 2) if scorable_hours > 0 else 0.0
+        round(float(flagged_minutes / scorable_hours), 2)
+        if scorable_hours > 0
+        else None
     )
     coverage_pct = round(
         (scorable_minutes / total_minutes * 100.0) if total_minutes > 0 else 0.0, 2

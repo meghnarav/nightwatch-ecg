@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatMinuteOffset } from "@/lib/metrics";
-import { buildPreviewResult } from "@/lib/mockData";
 import { HealthStatus, JobResponse, ScreeningResult } from "@/lib/types";
 import { OvernightTimeline } from "./OvernightTimeline";
 
@@ -100,9 +99,8 @@ export function Dashboard() {
   const handleLoadSample = useCallback(async () => {
     setJobError(null);
     if (!apiOnline) {
-      setJobId("offline-preview");
-      setJobStatus("completed (offline preview)");
-      setResult(buildPreviewResult());
+      setJobStatus("offline");
+      setJobError("API is offline. Start the backend service to analyze recordings.");
       return;
     }
     setSubmitting(true);
@@ -177,7 +175,7 @@ export function Dashboard() {
                   apiOnline ? "bg-emeraldBrand" : "bg-amber-500"
                 }`}
               />
-              {apiOnline ? `API ok (${health?.model_version})` : "API offline (preview)"}
+              {apiOnline ? `API ok (${health?.model_version})` : "API offline"}
             </span>
             <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
               Not for clinical use

@@ -1,0 +1,7 @@
+project-includes = ["backend/**/*.py", "tests/**/*.py"]
+project-excludes = [".venv/**", "backend/.venv/**", "**/__pycache__/**", "frontend/**"]
+search-path = [".", "backend", "backend/src"]
+python-interpreter-path = ".venv/bin/python"
+
+[errors]
+untyped-import = "ignore"

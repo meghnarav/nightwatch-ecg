@@ -202,6 +202,25 @@ def test_bilstm_always_uses_dplstm_for_both_dp_modes():
     assert isinstance(m_dp.recurrent, DPLSTM)
 
 
+def test_bilstm_responds_to_first_100_steps():
+    torch.manual_seed(7)
+    model = build_model("bilstm", use_dp=False)
+    model.eval()
+    x1 = torch.randn(1, WINDOW_SAMPLES)
+    x2 = x1.clone()
+    x2[0, :100] += 5.0
+    with torch.no_grad():
+        y1 = model(x1)
+        y2 = model(x2)
+    assert not torch.allclose(y1, y2, atol=1e-6)
+
+
+def test_temporal_context_rejects_2d_input():
+    model = build_model("temporal_context", use_dp=False)
+    with pytest.raises(ValueError, match="3D input"):
+        model(torch.randn(2, 5 * WINDOW_SAMPLES))
+
+
 def test_quality_gate_runs_before_zscore_normalization():
     t = np.linspace(0, 60.0 * 4, 4 * WINDOW_SAMPLES, endpoint=False)
     clean_sig = np.sin(2 * np.pi * 1.1 * t)
@@ -227,7 +246,8 @@ def test_hrv_baseline_and_temporal_windows():
     assert ctx.shape == (3, 5, WINDOW_SAMPLES)
 
     patients = _synthetic_patients(count=9, minutes=4)
-    cv = run_hrv_group_kfold(patients, n_splits=3, seed=42)
+    clinics = split_clinics(list(patients.keys()), clinic_count=3, seed=42)
+    cv = run_hrv_group_kfold(patients, clinic_splits=clinics)
     assert len(cv["folds"]) == 3
     assert "summary_quality_filtered" in cv and "summary_all_minutes" in cv
 

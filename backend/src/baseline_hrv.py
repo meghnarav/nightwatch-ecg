@@ -9,7 +9,6 @@ import numpy as np
 from scipy.signal import find_peaks
 from scipy.stats import kurtosis, skew
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 try:
@@ -18,8 +17,8 @@ try:
         summarize_across_folds,
         tune_threshold,
     )
-    from .preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
-    from .splits import DEFAULT_FOLDS_PATH, load_folds
+    from .preprocess import SAMPLE_RATE
+    from .splits import load_folds
     from .train_central import load_patients
 except ImportError:
     from evaluate import (
@@ -27,8 +26,8 @@ except ImportError:
         summarize_across_folds,
         tune_threshold,
     )
-    from preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
-    from splits import DEFAULT_FOLDS_PATH, load_folds
+    from preprocess import SAMPLE_RATE
+    from splits import load_folds
     from train_central import load_patients
 
 
@@ -115,41 +114,29 @@ def _predict_recordings(clf, scaler, patients, record_ids):
     return outputs
 
 
-def run_hrv_group_kfold(patients, n_splits=3, seed=42, subject_map=None):
-    """Run LogisticRegression baseline across subject-grouped GroupKFold splits."""
-    record_ids = np.asarray(sorted(patients.keys()), dtype=str)
-    subjects = np.asarray(
-        [get_subject_id(r, subject_map) for r in record_ids], dtype=str
-    )
-    unique_subjects = np.unique(subjects)
-    k = min(n_splits, len(unique_subjects))
-    if k < 2:
-        raise ValueError("at least 2 distinct subjects are required for GroupKFold")
-
-    rng = np.random.default_rng(seed)
-    perm = rng.permutation(unique_subjects)
-    rank = {subj: idx for idx, subj in enumerate(perm)}
-    groups = np.asarray([rank[s] for s in subjects], dtype=int)
-
-    splitter = GroupKFold(n_splits=k)
+def run_hrv_group_kfold(patients, clinic_splits):
+    """Run LogisticRegression baseline on canonical clinic splits (no fallback)."""
+    if not clinic_splits:
+        raise ValueError("clinic_splits loaded from canonical folds.json is required")
     fold_filtered, fold_all, folds = [], [], []
-    for fold_idx, (train_idx, test_idx) in enumerate(
-        splitter.split(record_ids, groups=groups), start=1
+    for fold_idx, (clinic_name, parts) in enumerate(
+        sorted(clinic_splits.items()), start=1
     ):
-        train_ids, test_ids = record_ids[train_idx], record_ids[test_idx]
+        train_ids, test_ids = parts["train"], parts["test"]
         x_train, y_train = _extract_split(patients, train_ids, only_quality_ok=True)
         scaler = StandardScaler()
         clf = LogisticRegression(
-            class_weight="balanced", max_iter=1000, random_state=seed + fold_idx
+            class_weight="balanced", max_iter=1000, random_state=42 + fold_idx
         )
         clf.fit(scaler.fit_transform(x_train), y_train)
         rec_out = _predict_recordings(clf, scaler, patients, test_ids)
-        disagg = disaggregated_report(rec_out, subject_map=subject_map, threshold=0.5)
+        disagg = disaggregated_report(rec_out, threshold=0.5)
         fold_filtered.append(disagg["overall"]["quality_filtered"])
         fold_all.append(disagg["overall"]["all_minutes"])
         folds.append(
             {
                 "fold": fold_idx,
+                "clinic": clinic_name,
                 "train_records": [str(r) for r in train_ids],
                 "test_records": [str(r) for r in test_ids],
                 "coverage_pct": disagg["overall"]["coverage_pct"],
@@ -167,18 +154,13 @@ def run_hrv_group_kfold(patients, n_splits=3, seed=42, subject_map=None):
 
 def train_hrv_baseline(
     data_dir,
+    folds_path,
     output_dir="runs/baseline_hrv",
     seed=42,
-    n_splits=3,
-    folds_path=str(DEFAULT_FOLDS_PATH),
     regime="balanced",
 ):
     patients = load_patients(data_dir)
-    if folds_path and Path(folds_path).exists():
-        _, global_splits, _ = load_folds(folds_path, regime=regime)
-        splits = global_splits
-    else:
-        splits = split_patient_ids(list(patients), seed=seed)
+    clinic_splits, splits, _ = load_folds(folds_path, regime=regime)
 
     x_train, y_train = _extract_split(patients, splits["train"])
     x_val, y_val = _extract_split(patients, splits["val"])
@@ -191,16 +173,17 @@ def train_hrv_baseline(
     op = tune_threshold(y_val, val_probs)
     rec_outputs = _predict_recordings(clf, scaler, patients, splits["test"])
     disagg = disaggregated_report(rec_outputs, threshold=op["threshold"])
-    cv_results = run_hrv_group_kfold(patients, n_splits=n_splits, seed=seed)
+    cv_results = run_hrv_group_kfold(patients, clinic_splits=clinic_splits)
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     config = {
         "model": "logistic_regression_hrv",
         "data_dir": str(data_dir),
+        "folds_path": str(folds_path),
+        "regime": regime,
         "seed": seed,
-        "n_splits": n_splits,
-        "splits": {k: [str(r) for r in v] for k, v in splits.items()},
+        "splits": {k: [r for r in v] for k, v in splits.items()},
     }
     metrics_payload = {
         "seed": seed,
@@ -223,17 +206,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", default="data/processed")
     parser.add_argument("--output-dir", default="runs/baseline_hrv")
-    parser.add_argument("--n-splits", type=int, default=3)
-    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--folds-path", required=True)
     parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     train_hrv_baseline(
         args.data_dir,
+        args.folds_path,
         args.output_dir,
         args.seed,
-        args.n_splits,
-        args.folds_path,
         args.regime,
     )
 

@@ -11,55 +11,55 @@
     "max_iter": 1000
   },
   "seed": 42,
-  "runtime_seconds": 40.289,
+  "runtime_seconds": 41.877,
   "subject_counts": {
     "n_records": 35,
-    "n_subjects": 35,
+    "n_subjects": 24,
     "metadata_source": "data/raw/additional-information.txt",
-    "verification_required": false
+    "verification_required": true
   },
   "regimes": {
     "balanced": {
       "counts": {
         "clinic_1": {
           "train": {
-            "n_subjects": 6,
-            "n_recordings": 6
+            "n_subjects": 5,
+            "n_recordings": 8
           },
           "val": {
-            "n_subjects": 3,
+            "n_subjects": 2,
             "n_recordings": 3
           },
           "test": {
-            "n_subjects": 3,
+            "n_subjects": 1,
             "n_recordings": 3
           }
         },
         "clinic_2": {
           "train": {
-            "n_subjects": 7,
-            "n_recordings": 7
+            "n_subjects": 5,
+            "n_recordings": 5
           },
           "val": {
             "n_subjects": 2,
             "n_recordings": 2
           },
           "test": {
-            "n_subjects": 3,
-            "n_recordings": 3
+            "n_subjects": 1,
+            "n_recordings": 2
           }
         },
         "clinic_3": {
           "train": {
-            "n_subjects": 6,
-            "n_recordings": 6
+            "n_subjects": 5,
+            "n_recordings": 7
           },
           "val": {
-            "n_subjects": 2,
+            "n_subjects": 1,
             "n_recordings": 2
           },
           "test": {
-            "n_subjects": 3,
+            "n_subjects": 2,
             "n_recordings": 3
           }
         }
@@ -67,292 +67,277 @@
       "splits": {
         "clinic_1": {
           "train": [
+            "a01",
             "a07",
             "a14",
+            "a15",
             "a16",
-            "c01",
-            "c02",
-            "c04"
+            "b04",
+            "c04",
+            "c08"
           ],
           "val": [
-            "a05",
-            "a08",
-            "b02"
+            "a09",
+            "a18",
+            "c01"
           ],
           "test": [
-            "a01",
-            "a12",
-            "b04"
+            "a05",
+            "a10",
+            "a20"
           ]
         },
         "clinic_2": {
           "train": [
-            "a10",
+            "a06",
+            "a11",
             "a17",
-            "a18",
-            "a20",
-            "b05",
-            "c06",
-            "c09"
+            "a19",
+            "b01"
           ],
           "val": [
-            "a13",
-            "c07"
+            "c03",
+            "c10"
           ],
           "test": [
-            "a09",
-            "a19",
-            "c03"
+            "b02",
+            "b03"
           ]
         },
         "clinic_3": {
           "train": [
-            "a03",
-            "a04",
-            "a11",
-            "a15",
-            "b01",
-            "c05"
+            "a02",
+            "a08",
+            "a13",
+            "b05",
+            "c05",
+            "c06",
+            "c07"
           ],
           "val": [
-            "a02",
-            "c08"
+            "a04",
+            "a12"
           ],
           "test": [
-            "a06",
-            "b03",
-            "c10"
+            "a03",
+            "c02",
+            "c09"
           ]
         }
       },
       "per_clinic": {
         "clinic_1": {
-          "quality_gate_params": {
-            "min_std": 0.19345339179137014,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 22.307106971740666,
-            "max_spike_ratio": 0.0175
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.98,
-            "val_pct": 100.0,
-            "test_pct": 92.44
+            "train_pct": 98.39,
+            "val_pct": 96.25,
+            "test_pct": 99.93
           },
           "validation_operating_point": {
-            "threshold": 0.964948296546936,
-            "sensitivity": 0.22401433691756273,
-            "false_alarm_rate": 0.09978070175438597
+            "threshold": 0.1883387714624405,
+            "sensitivity": 0.5747126436781609,
+            "false_alarm_rate": 0.0985691573926868
           },
-          "apnea_minutes_per_hour": 4.13,
+          "apnea_minutes_per_hour": 39.91,
           "test_quality_filtered": {
-            "n_windows": 1381,
-            "accuracy": 0.3939174511223751,
-            "sensitivity": 0.1010752688172043,
-            "recall": 0.1010752688172043,
-            "specificity": 0.9977827050997783,
-            "false_alarm_rate": 0.0022172949002217295,
-            "precision": 0.9894736842105263,
-            "f1": 0.18341463414634146,
-            "roc_auc": 0.7846052976658799,
-            "pr_auc": 0.899307377493972,
+            "n_windows": 1478,
+            "accuracy": 0.3944519621109608,
+            "sensitivity": 0.563768115942029,
+            "recall": 0.563768115942029,
+            "specificity": 0.24619289340101522,
+            "false_alarm_rate": 0.7538071065989848,
+            "precision": 0.3957273652085453,
+            "f1": 0.4650328750747161,
+            "roc_auc": 0.35715993526079604,
+            "pr_auc": 0.3713495806263648,
             "confusion_matrix": {
-              "tn": 450,
-              "fp": 1,
-              "fn": 836,
-              "tp": 94
+              "tn": 194,
+              "fp": 594,
+              "fn": 301,
+              "tp": 389
             }
           },
           "test_all_minutes": {
-            "n_windows": 1494,
-            "accuracy": 0.3808567603748327,
-            "sensitivity": 0.09664694280078895,
-            "recall": 0.09664694280078895,
-            "specificity": 0.98125,
-            "false_alarm_rate": 0.01875,
-            "precision": 0.9158878504672897,
-            "f1": 0.17484388938447815,
-            "roc_auc": 0.7404462524654833,
-            "pr_auc": 0.8541585401189422,
+            "n_windows": 1479,
+            "accuracy": 0.39418526031102097,
+            "sensitivity": 0.563768115942029,
+            "recall": 0.563768115942029,
+            "specificity": 0.2458808618504436,
+            "false_alarm_rate": 0.7541191381495564,
+            "precision": 0.3953252032520325,
+            "f1": 0.4647550776583035,
+            "roc_auc": 0.35722157932440624,
+            "pr_auc": 0.37112284484876384,
             "confusion_matrix": {
-              "tn": 471,
-              "fp": 9,
-              "fn": 916,
-              "tp": 98
+              "tn": 194,
+              "fp": 595,
+              "fn": 301,
+              "tp": 389
             }
           }
         },
         "clinic_2": {
-          "quality_gate_params": {
-            "min_std": 0.38976171583105673,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 46.55871284484861,
-            "max_spike_ratio": 0.05
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.74,
-            "val_pct": 100.0,
-            "test_pct": 100.0
+            "train_pct": 98.98,
+            "val_pct": 98.64,
+            "test_pct": 93.94
           },
           "validation_operating_point": {
-            "threshold": 0.4598725438117981,
-            "sensitivity": 0.004048582995951417,
-            "false_alarm_rate": 0.08888888888888889
+            "threshold": null,
+            "sensitivity": 0.0,
+            "false_alarm_rate": 0.0
           },
-          "apnea_minutes_per_hour": 38.81,
+          "apnea_minutes_per_hour": 0.0,
           "test_quality_filtered": {
-            "n_windows": 1450,
-            "accuracy": 0.47448275862068967,
-            "sensitivity": 0.6501706484641638,
-            "recall": 0.6501706484641638,
-            "specificity": 0.35532407407407407,
-            "false_alarm_rate": 0.6446759259259259,
-            "precision": 0.40618336886993606,
-            "f1": 0.5,
-            "roc_auc": 0.6438918120338769,
-            "pr_auc": 0.5689500194279615,
+            "n_windows": 899,
+            "accuracy": 0.8620689655172413,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 1.0,
+            "false_alarm_rate": 0.0,
+            "precision": null,
+            "f1": 0.0,
+            "roc_auc": 0.7462955254942767,
+            "pr_auc": 0.3576100645550633,
             "confusion_matrix": {
-              "tn": 307,
-              "fp": 557,
-              "fn": 205,
-              "tp": 381
+              "tn": 775,
+              "fp": 0,
+              "fn": 124,
+              "tp": 0
             }
           },
           "test_all_minutes": {
-            "n_windows": 1450,
-            "accuracy": 0.47448275862068967,
-            "sensitivity": 0.6501706484641638,
-            "recall": 0.6501706484641638,
-            "specificity": 0.35532407407407407,
-            "false_alarm_rate": 0.6446759259259259,
-            "precision": 0.40618336886993606,
-            "f1": 0.5,
-            "roc_auc": 0.6438918120338769,
-            "pr_auc": 0.5689500194279615,
+            "n_windows": 957,
+            "accuracy": 0.8265412748171369,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 1.0,
+            "false_alarm_rate": 0.0,
+            "precision": null,
+            "f1": 0.0,
+            "roc_auc": 0.6532374758198407,
+            "pr_auc": 0.3480438878673604,
             "confusion_matrix": {
-              "tn": 307,
-              "fp": 557,
-              "fn": 205,
-              "tp": 381
+              "tn": 791,
+              "fp": 0,
+              "fn": 166,
+              "tp": 0
             }
           }
         },
         "clinic_3": {
-          "quality_gate_params": {
-            "min_std": 0.8316777056119704,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 17.2093237304689,
-            "max_spike_ratio": 0.015
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.85,
-            "val_pct": 97.21,
-            "test_pct": 78.97
+            "train_pct": 97.92,
+            "val_pct": 97.66,
+            "test_pct": 98.45
           },
           "validation_operating_point": {
-            "threshold": 0.9972544312477112,
-            "sensitivity": 0.39663461538461536,
-            "false_alarm_rate": 0.09899328859060402
+            "threshold": 0.9976010918617249,
+            "sensitivity": 0.05664263645726056,
+            "false_alarm_rate": 0.0958904109589041
           },
-          "apnea_minutes_per_hour": 19.12,
+          "apnea_minutes_per_hour": 0.04,
           "test_quality_filtered": {
-            "n_windows": 1089,
-            "accuracy": 0.8089990817263545,
-            "sensitivity": 0.8527918781725888,
-            "recall": 0.8527918781725888,
-            "specificity": 0.7993273542600897,
-            "false_alarm_rate": 0.2006726457399103,
-            "precision": 0.484149855907781,
-            "f1": 0.6176470588235294,
-            "roc_auc": 0.8951992897953609,
-            "pr_auc": 0.5682572844524012,
+            "n_windows": 1464,
+            "accuracy": 0.8292349726775956,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 0.9991769547325103,
+            "false_alarm_rate": 0.0008230452674897119,
+            "precision": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.6943989951575851,
+            "pr_auc": 0.22866859819068655,
             "confusion_matrix": {
-              "tn": 713,
-              "fp": 179,
-              "fn": 29,
-              "tp": 168
+              "tn": 1214,
+              "fp": 1,
+              "fn": 249,
+              "tp": 0
             }
           },
           "test_all_minutes": {
-            "n_windows": 1379,
-            "accuracy": 0.7839013778100072,
-            "sensitivity": 0.6464285714285715,
-            "recall": 0.6464285714285715,
-            "specificity": 0.818926296633303,
-            "false_alarm_rate": 0.181073703366697,
-            "precision": 0.4763157894736842,
-            "f1": 0.5484848484848485,
-            "roc_auc": 0.6894222020018198,
-            "pr_auc": 0.4383839653538301,
+            "n_windows": 1487,
+            "accuracy": 0.8251513113651647,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 0.9911147011308562,
+            "false_alarm_rate": 0.008885298869143781,
+            "precision": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.6878434578378132,
+            "pr_auc": 0.22048145361899732,
             "confusion_matrix": {
-              "tn": 900,
-              "fp": 199,
-              "fn": 99,
-              "tp": 181
+              "tn": 1227,
+              "fp": 11,
+              "fn": 249,
+              "tp": 0
             }
           }
         }
       },
       "summary_quality_filtered": {
         "accuracy": {
-          "mean": 0.5591,
-          "std": 0.1797,
+          "mean": 0.6953,
+          "std": 0.2131,
           "n": 3
         },
         "sensitivity": {
-          "mean": 0.5347,
-          "std": 0.3176,
+          "mean": 0.1879,
+          "std": 0.2658,
           "n": 3
         },
         "specificity": {
-          "mean": 0.7175,
-          "std": 0.2686,
+          "mean": 0.7485,
+          "std": 0.3552,
           "n": 3
         },
         "f1": {
-          "mean": 0.4337,
-          "std": 0.1834,
+          "mean": 0.155,
+          "std": 0.2192,
           "n": 3
         },
         "roc_auc": {
-          "mean": 0.7746,
-          "std": 0.1028,
+          "mean": 0.5993,
+          "std": 0.1725,
           "n": 3
         },
         "pr_auc": {
-          "mean": 0.6788,
-          "std": 0.1559,
+          "mean": 0.3192,
+          "std": 0.0643,
           "n": 3
         }
       },
       "summary_all_minutes": {
         "accuracy": {
-          "mean": 0.5464,
-          "std": 0.1722,
+          "mean": 0.682,
+          "std": 0.2035,
           "n": 3
         },
         "sensitivity": {
-          "mean": 0.4644,
-          "std": 0.2601,
+          "mean": 0.1879,
+          "std": 0.2658,
           "n": 3
         },
         "specificity": {
-          "mean": 0.7185,
-          "std": 0.2652,
+          "mean": 0.7457,
+          "std": 0.3534,
           "n": 3
         },
         "f1": {
-          "mean": 0.4078,
-          "std": 0.1659,
+          "mean": 0.1549,
+          "std": 0.2191,
           "n": 3
         },
         "roc_auc": {
-          "mean": 0.6913,
-          "std": 0.0394,
+          "mean": 0.5661,
+          "std": 0.1484,
           "n": 3
         },
         "pr_auc": {
-          "mean": 0.6205,
-          "std": 0.1736,
+          "mean": 0.3132,
+          "std": 0.0662,
           "n": 3
         }
       }
@@ -361,7 +346,7 @@
       "counts": {
         "clinic_1": {
           "train": {
-            "n_subjects": 7,
+            "n_subjects": 5,
             "n_recordings": 7
           },
           "val": {
@@ -369,328 +354,313 @@
             "n_recordings": 2
           },
           "test": {
-            "n_subjects": 3,
-            "n_recordings": 3
+            "n_subjects": 1,
+            "n_recordings": 2
           }
         },
         "clinic_2": {
           "train": {
-            "n_subjects": 7,
-            "n_recordings": 7
+            "n_subjects": 5,
+            "n_recordings": 8
           },
           "val": {
-            "n_subjects": 3,
-            "n_recordings": 3
+            "n_subjects": 2,
+            "n_recordings": 2
           },
           "test": {
-            "n_subjects": 2,
+            "n_subjects": 1,
             "n_recordings": 2
           }
         },
         "clinic_3": {
           "train": {
-            "n_subjects": 6,
-            "n_recordings": 6
+            "n_subjects": 5,
+            "n_recordings": 8
           },
           "val": {
             "n_subjects": 2,
             "n_recordings": 2
           },
           "test": {
-            "n_subjects": 3,
-            "n_recordings": 3
+            "n_subjects": 1,
+            "n_recordings": 2
           }
         }
       },
       "splits": {
         "clinic_1": {
           "train": [
-            "b01",
-            "c02",
-            "c03",
-            "c07",
+            "b04",
+            "c01",
+            "c04",
+            "c05",
+            "c06",
             "c08",
-            "c09",
             "c10"
           ],
           "val": [
-            "c01",
-            "c05"
+            "c03",
+            "c07"
           ],
           "test": [
-            "b04",
-            "c04",
-            "c06"
+            "c02",
+            "c09"
           ]
         },
         "clinic_2": {
           "train": [
-            "a03",
+            "a05",
             "a06",
             "a10",
-            "a13",
             "a17",
+            "a20",
+            "b01",
             "b02",
             "b03"
           ],
           "val": [
-            "a05",
-            "a08",
+            "a19",
             "b05"
           ],
           "test": [
-            "a11",
-            "a19"
+            "a08",
+            "a13"
           ]
         },
         "clinic_3": {
           "train": [
+            "a01",
+            "a02",
+            "a03",
             "a04",
             "a07",
-            "a09",
             "a12",
             "a14",
             "a16"
           ],
           "val": [
-            "a01",
+            "a11",
             "a15"
           ],
           "test": [
-            "a02",
-            "a18",
-            "a20"
+            "a09",
+            "a18"
           ]
         }
       },
       "per_clinic": {
         "clinic_1": {
-          "quality_gate_params": {
-            "min_std": 0.7339244647566081,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 27.43946767806959,
-            "max_spike_ratio": 0.0175
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.96,
-            "val_pct": 98.31,
-            "test_pct": 93.46
+            "train_pct": 97.09,
+            "val_pct": 99.77,
+            "test_pct": 97.73
           },
           "validation_operating_point": {
-            "threshold": 0.9293532371520996,
-            "sensitivity": 0.5,
-            "false_alarm_rate": 0.07956989247311828
+            "threshold": null,
+            "sensitivity": 0.0,
+            "false_alarm_rate": 0.0
           },
-          "apnea_minutes_per_hour": 1.73,
+          "apnea_minutes_per_hour": 0.0,
           "test_quality_filtered": {
-            "n_windows": 1286,
-            "accuracy": 0.9642301710730948,
-            "sensitivity": 0.09090909090909091,
-            "recall": 0.09090909090909091,
-            "specificity": 0.971764705882353,
-            "false_alarm_rate": 0.02823529411764706,
-            "precision": 0.02702702702702703,
-            "f1": 0.041666666666666664,
-            "roc_auc": 0.5937967914438503,
-            "pr_auc": 0.01903723239843163,
+            "n_windows": 946,
+            "accuracy": 0.9968287526427061,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 1.0,
+            "false_alarm_rate": 0.0,
+            "precision": null,
+            "f1": 0.0,
+            "roc_auc": 0.5049487451396253,
+            "pr_auc": 0.03021110978504462,
             "confusion_matrix": {
-              "tn": 1239,
-              "fp": 36,
-              "fn": 10,
-              "tp": 1
+              "tn": 943,
+              "fp": 0,
+              "fn": 3,
+              "tp": 0
             }
           },
           "test_all_minutes": {
-            "n_windows": 1376,
-            "accuracy": 0.9614825581395349,
-            "sensitivity": 0.09090909090909091,
-            "recall": 0.09090909090909091,
-            "specificity": 0.9684981684981685,
-            "false_alarm_rate": 0.0315018315018315,
-            "precision": 0.022727272727272728,
-            "f1": 0.03636363636363636,
-            "roc_auc": 0.5908757908757909,
-            "pr_auc": 0.016849589363089515,
+            "n_windows": 968,
+            "accuracy": 0.996900826446281,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 1.0,
+            "false_alarm_rate": 0.0,
+            "precision": null,
+            "f1": 0.0,
+            "roc_auc": 0.4955094991364421,
+            "pr_auc": 0.012776095855364147,
             "confusion_matrix": {
-              "tn": 1322,
-              "fp": 43,
-              "fn": 10,
-              "tp": 1
+              "tn": 965,
+              "fp": 0,
+              "fn": 3,
+              "tp": 0
             }
           }
         },
         "clinic_2": {
-          "quality_gate_params": {
-            "min_std": 0.40250740174772176,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 19.676858825683606,
-            "max_spike_ratio": 0.0255
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.84,
-            "val_pct": 96.68,
+            "train_pct": 97.91,
+            "val_pct": 95.07,
             "test_pct": 100.0
           },
           "validation_operating_point": {
-            "threshold": 0.7516091465950012,
-            "sensitivity": 0.43486590038314177,
-            "false_alarm_rate": 0.09914320685434516
+            "threshold": 0.8316406607627869,
+            "sensitivity": 0.1450381679389313,
+            "false_alarm_rate": 0.09424920127795527
           },
-          "apnea_minutes_per_hour": 3.66,
+          "apnea_minutes_per_hour": 0.06,
           "test_quality_filtered": {
-            "n_windows": 968,
-            "accuracy": 0.6012396694214877,
-            "sensitivity": 0.117096018735363,
-            "recall": 0.117096018735363,
-            "specificity": 0.9833641404805915,
-            "false_alarm_rate": 0.0166358595194085,
-            "precision": 0.847457627118644,
-            "f1": 0.205761316872428,
-            "roc_auc": 0.7428995658140228,
-            "pr_auc": 0.703031911066463,
+            "n_windows": 994,
+            "accuracy": 0.5643863179074446,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 0.998220640569395,
+            "false_alarm_rate": 0.0017793594306049821,
+            "precision": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.6718276327929353,
+            "pr_auc": 0.5302711864119747,
             "confusion_matrix": {
-              "tn": 532,
-              "fp": 9,
-              "fn": 377,
-              "tp": 50
+              "tn": 561,
+              "fp": 1,
+              "fn": 432,
+              "tp": 0
             }
           },
           "test_all_minutes": {
-            "n_windows": 968,
-            "accuracy": 0.6012396694214877,
-            "sensitivity": 0.117096018735363,
-            "recall": 0.117096018735363,
-            "specificity": 0.9833641404805915,
-            "false_alarm_rate": 0.0166358595194085,
-            "precision": 0.847457627118644,
-            "f1": 0.205761316872428,
-            "roc_auc": 0.7428995658140228,
-            "pr_auc": 0.703031911066463,
+            "n_windows": 994,
+            "accuracy": 0.5643863179074446,
+            "sensitivity": 0.0,
+            "recall": 0.0,
+            "specificity": 0.998220640569395,
+            "false_alarm_rate": 0.0017793594306049821,
+            "precision": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.6718276327929353,
+            "pr_auc": 0.5302711864119747,
             "confusion_matrix": {
-              "tn": 532,
-              "fp": 9,
-              "fn": 377,
-              "tp": 50
+              "tn": 561,
+              "fp": 1,
+              "fn": 432,
+              "tp": 0
             }
           }
         },
         "clinic_3": {
-          "quality_gate_params": {
-            "min_std": 0.7854715717097883,
-            "max_flatline_ratio": 0.1,
-            "max_abs_z": 17.53955414772033,
-            "max_spike_ratio": 0.02033333333333333
-          },
+          "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
           "coverage": {
-            "train_pct": 97.62,
-            "val_pct": 99.6,
-            "test_pct": 95.28
+            "train_pct": 99.22,
+            "val_pct": 99.59,
+            "test_pct": 95.12
           },
           "validation_operating_point": {
-            "threshold": 0.948908269405365,
-            "sensitivity": 0.056152927120669056,
-            "false_alarm_rate": 0.08917197452229299
+            "threshold": 0.8526321649551392,
+            "sensitivity": 0.21768707482993196,
+            "false_alarm_rate": 0.09921671018276762
           },
-          "apnea_minutes_per_hour": 0.08,
+          "apnea_minutes_per_hour": 1.86,
           "test_quality_filtered": {
-            "n_windows": 1455,
-            "accuracy": 0.1986254295532646,
-            "sensitivity": 0.0017123287671232876,
-            "recall": 0.0017123287671232876,
-            "specificity": 1.0,
-            "false_alarm_rate": 0.0,
-            "precision": 1.0,
-            "f1": 0.003418803418803419,
-            "roc_auc": 0.48207722781728796,
-            "pr_auc": 0.7978528947322685,
+            "n_windows": 936,
+            "accuracy": 0.1794871794871795,
+            "sensitivity": 0.0280970625798212,
+            "recall": 0.0280970625798212,
+            "specificity": 0.954248366013072,
+            "false_alarm_rate": 0.0457516339869281,
+            "precision": 0.7586206896551724,
+            "f1": 0.054187192118226604,
+            "roc_auc": 0.7423601198674445,
+            "pr_auc": 0.9099691483650589,
             "confusion_matrix": {
-              "tn": 287,
-              "fp": 0,
-              "fn": 1166,
-              "tp": 2
+              "tn": 146,
+              "fp": 7,
+              "fn": 761,
+              "tp": 22
             }
           },
           "test_all_minutes": {
-            "n_windows": 1527,
-            "accuracy": 0.2318271119842829,
-            "sensitivity": 0.0017050298380221654,
-            "recall": 0.0017050298380221654,
-            "specificity": 0.9943502824858758,
-            "false_alarm_rate": 0.005649717514124294,
-            "precision": 0.5,
-            "f1": 0.0033984706881903144,
-            "roc_auc": 0.39686736890776947,
-            "pr_auc": 0.6906501556259081,
+            "n_windows": 984,
+            "accuracy": 0.21036585365853658,
+            "sensitivity": 0.07081807081807082,
+            "recall": 0.07081807081807082,
+            "specificity": 0.9030303030303031,
+            "false_alarm_rate": 0.09696969696969697,
+            "precision": 0.7837837837837838,
+            "f1": 0.12989921612541994,
+            "roc_auc": 0.7016095016095016,
+            "pr_auc": 0.888003862231332,
             "confusion_matrix": {
-              "tn": 352,
-              "fp": 2,
-              "fn": 1171,
-              "tp": 2
+              "tn": 149,
+              "fp": 16,
+              "fn": 761,
+              "tp": 58
             }
           }
         }
       },
       "summary_quality_filtered": {
         "accuracy": {
-          "mean": 0.588,
-          "std": 0.3127,
+          "mean": 0.5802,
+          "std": 0.3339,
           "n": 3
         },
         "sensitivity": {
-          "mean": 0.0699,
-          "std": 0.0494,
+          "mean": 0.0094,
+          "std": 0.0132,
           "n": 3
         },
         "specificity": {
-          "mean": 0.985,
-          "std": 0.0116,
+          "mean": 0.9842,
+          "std": 0.0212,
           "n": 3
         },
         "f1": {
-          "mean": 0.0836,
-          "std": 0.0878,
+          "mean": 0.0181,
+          "std": 0.0255,
           "n": 3
         },
         "roc_auc": {
-          "mean": 0.6063,
-          "std": 0.1068,
+          "mean": 0.6397,
+          "std": 0.0995,
           "n": 3
         },
         "pr_auc": {
-          "mean": 0.5066,
-          "std": 0.347,
+          "mean": 0.4902,
+          "std": 0.3603,
           "n": 3
         }
       },
       "summary_all_minutes": {
         "accuracy": {
-          "mean": 0.5982,
-          "std": 0.2979,
+          "mean": 0.5906,
+          "std": 0.3216,
           "n": 3
         },
         "sensitivity": {
-          "mean": 0.0699,
-          "std": 0.0494,
+          "mean": 0.0236,
+          "std": 0.0334,
           "n": 3
         },
         "specificity": {
-          "mean": 0.9821,
-          "std": 0.0106,
+          "mean": 0.9671,
+          "std": 0.0453,
           "n": 3
         },
         "f1": {
-          "mean": 0.0818,
-          "std": 0.0887,
+          "mean": 0.0433,
+          "std": 0.0612,
           "n": 3
         },
         "roc_auc": {
-          "mean": 0.5769,
-          "std": 0.1416,
+          "mean": 0.623,
+          "std": 0.091,
           "n": 3
         },
         "pr_auc": {
-          "mean": 0.4702,
-          "std": 0.3206,
+          "mean": 0.477,
+          "std": 0.3593,
           "n": 3
         }
       }

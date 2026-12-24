@@ -1,49 +1,50 @@
 {
   "metadata_source": "data/raw/additional-information.txt",
-  "rules": "Records sharing sex and age/height/weight within \u00b11 unit (where at least 2 numeric fields are present) are merged into one conservative subject cluster via union-find so ambiguous repeat-night recordings cannot split across train/val/test. If metadata is unavailable, each record is treated as a separate subject with verification_required=true.",
-  "verification_required": false,
+  "rules": "c05 and c06 are forced into the same subject group (known duplicate recording). Other records sharing sex and age/height/weight within \u00b11 unit (at least 2 numeric fields) are merged via union-find and labeled suspected_subject_group so ambiguous repeat nights cannot cross splits.",
+  "verification_required": true,
   "n_records": 35,
-  "n_subjects": 35,
+  "n_subjects": 24,
   "record_to_subject": {
     "a01": "subj_001",
+    "a14": "subj_001",
     "a02": "subj_002",
     "a03": "subj_003",
     "a04": "subj_004",
+    "a12": "subj_004",
     "a05": "subj_005",
+    "a10": "subj_005",
+    "a20": "subj_005",
     "a06": "subj_006",
     "a07": "subj_007",
+    "a16": "subj_007",
     "a08": "subj_008",
+    "a13": "subj_008",
     "a09": "subj_009",
-    "a10": "subj_010",
-    "a11": "subj_011",
-    "a12": "subj_012",
-    "a13": "subj_013",
-    "a14": "subj_014",
-    "a15": "subj_015",
-    "a16": "subj_016",
-    "a17": "subj_017",
-    "a18": "subj_018",
-    "a19": "subj_019",
-    "a20": "subj_020",
-    "b01": "subj_021",
-    "b02": "subj_022",
-    "b03": "subj_023",
-    "b04": "subj_024",
-    "b05": "subj_025",
-    "c01": "subj_026",
-    "c02": "subj_027",
-    "c03": "subj_028",
-    "c04": "subj_029",
-    "c05": "subj_030",
-    "c06": "subj_031",
-    "c07": "subj_032",
-    "c08": "subj_033",
-    "c09": "subj_034",
-    "c10": "subj_035"
+    "a18": "subj_009",
+    "a11": "subj_010",
+    "a15": "subj_011",
+    "a17": "subj_012",
+    "a19": "subj_013",
+    "b01": "subj_014",
+    "b02": "subj_015",
+    "b03": "subj_015",
+    "b04": "subj_016",
+    "c08": "subj_016",
+    "b05": "subj_017",
+    "c01": "subj_018",
+    "c02": "subj_019",
+    "c09": "subj_019",
+    "c03": "subj_020",
+    "c04": "subj_021",
+    "c05": "subj_022",
+    "c06": "subj_022",
+    "c07": "subj_023",
+    "c10": "subj_024"
   },
   "subject_clusters": {
     "subj_001": [
-      "a01"
+      "a01",
+      "a14"
     ],
     "subj_002": [
       "a02"
@@ -52,101 +53,201 @@
       "a03"
     ],
     "subj_004": [
-      "a04"
+      "a04",
+      "a12"
     ],
     "subj_005": [
-      "a05"
+      "a05",
+      "a10",
+      "a20"
     ],
     "subj_006": [
       "a06"
     ],
     "subj_007": [
-      "a07"
-    ],
-    "subj_008": [
-      "a08"
-    ],
-    "subj_009": [
-      "a09"
-    ],
-    "subj_010": [
-      "a10"
-    ],
-    "subj_011": [
-      "a11"
-    ],
-    "subj_012": [
-      "a12"
-    ],
-    "subj_013": [
-      "a13"
-    ],
-    "subj_014": [
-      "a14"
-    ],
-    "subj_015": [
-      "a15"
-    ],
-    "subj_016": [
+      "a07",
       "a16"
     ],
-    "subj_017": [
-      "a17"
+    "subj_008": [
+      "a08",
+      "a13"
     ],
-    "subj_018": [
+    "subj_009": [
+      "a09",
       "a18"
     ],
-    "subj_019": [
+    "subj_010": [
+      "a11"
+    ],
+    "subj_011": [
+      "a15"
+    ],
+    "subj_012": [
+      "a17"
+    ],
+    "subj_013": [
       "a19"
     ],
-    "subj_020": [
-      "a20"
-    ],
-    "subj_021": [
+    "subj_014": [
       "b01"
     ],
-    "subj_022": [
-      "b02"
-    ],
-    "subj_023": [
+    "subj_015": [
+      "b02",
       "b03"
     ],
-    "subj_024": [
-      "b04"
-    ],
-    "subj_025": [
-      "b05"
-    ],
-    "subj_026": [
-      "c01"
-    ],
-    "subj_027": [
-      "c02"
-    ],
-    "subj_028": [
-      "c03"
-    ],
-    "subj_029": [
-      "c04"
-    ],
-    "subj_030": [
-      "c05"
-    ],
-    "subj_031": [
-      "c06"
-    ],
-    "subj_032": [
-      "c07"
-    ],
-    "subj_033": [
+    "subj_016": [
+      "b04",
       "c08"
     ],
-    "subj_034": [
+    "subj_017": [
+      "b05"
+    ],
+    "subj_018": [
+      "c01"
+    ],
+    "subj_019": [
+      "c02",
       "c09"
     ],
-    "subj_035": [
+    "subj_020": [
+      "c03"
+    ],
+    "subj_021": [
+      "c04"
+    ],
+    "subj_022": [
+      "c05",
+      "c06"
+    ],
+    "subj_023": [
+      "c07"
+    ],
+    "subj_024": [
       "c10"
     ]
   },
-  "ambiguous_pairs": []
+  "cluster_labels": {
+    "subj_001": "suspected_subject_group",
+    "subj_002": "single_record",
+    "subj_003": "single_record",
+    "subj_004": "suspected_subject_group",
+    "subj_005": "suspected_subject_group",
+    "subj_006": "single_record",
+    "subj_007": "suspected_subject_group",
+    "subj_008": "suspected_subject_group",
+    "subj_009": "suspected_subject_group",
+    "subj_010": "single_record",
+    "subj_011": "single_record",
+    "subj_012": "single_record",
+    "subj_013": "single_record",
+    "subj_014": "single_record",
+    "subj_015": "suspected_subject_group",
+    "subj_016": "suspected_subject_group",
+    "subj_017": "single_record",
+    "subj_018": "single_record",
+    "subj_019": "suspected_subject_group",
+    "subj_020": "single_record",
+    "subj_021": "single_record",
+    "subj_022": "forced_duplicate_recording",
+    "subj_023": "single_record",
+    "subj_024": "single_record"
+  },
+  "ambiguous_pairs": [
+    {
+      "pair": [
+        "c05",
+        "c06"
+      ],
+      "label": "forced_duplicate_recording",
+      "reason": "known duplicate recording pair in PhysioNet Apnea-ECG"
+    },
+    {
+      "pair": [
+        "a01",
+        "a14"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a04",
+        "a12"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a05",
+        "a10"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a05",
+        "a20"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a07",
+        "a16"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a08",
+        "a13"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a09",
+        "a18"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "a10",
+        "a20"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "b02",
+        "b03"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "b04",
+        "c08"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    },
+    {
+      "pair": [
+        "c02",
+        "c09"
+      ],
+      "label": "suspected_subject_group",
+      "reason": "matching sex and age/height/weight within \u00b11"
+    }
+  ]
 }

@@ -52,7 +52,15 @@ def _json_safe(obj: Any) -> Any:
 
 
 def _parse_metadata_rows(data_dir: Path) -> tuple[dict[str, dict[str, Any]], str]:
-    """Load age/sex/height/weight/class metadata from data_dir when available."""
+    """Parse Age, Sex, Height, and Weight strictly by column from PhysioNet metadata.
+
+    PhysioNet additional-information.txt columns (whitespace-separated):
+        0: Record  1: Length  2: non-apn  3: apnea  4: hours
+        5: AI      6: HI      7: AHI      8: Age    9: Sex
+        10: height(cm)        11: weight(kg)
+
+    Fails loudly if additional-information.txt (and metadata.csv) are missing.
+    """
     meta: dict[str, dict[str, Any]] = {}
 
     csv_path = data_dir / "metadata.csv"
@@ -75,28 +83,42 @@ def _parse_metadata_rows(data_dir: Path) -> tuple[dict[str, dict[str, Any]], str
             return meta, str(csv_path)
 
     txt_path = data_dir / "additional-information.txt"
-    if txt_path.exists():
-        for line in txt_path.read_text(errors="replace").splitlines():
-            parts = line.strip().split()
-            if not parts:
-                continue
-            rid = parts[0]
-            if not (rid[0] in ("a", "b", "c") and len(rid) == 3 and rid[1:].isdigit()):
-                continue
-            # Best-effort parse of PhysioNet table rows (record ... sex age ht wt).
-            nums = [x for x in parts[1:] if _safe_float(x) is not None]
-            sex = next((x.upper() for x in parts[1:] if x.upper() in ("M", "F")), None)
-            meta[rid] = {
-                "age": _safe_float(nums[0]) if len(nums) >= 1 else None,
-                "sex": sex,
-                "height": _safe_float(nums[1]) if len(nums) >= 2 else None,
-                "weight": _safe_float(nums[2]) if len(nums) >= 3 else None,
-                "class": rid[0],
-            }
-        if meta:
-            return meta, str(txt_path)
+    if not txt_path.is_file():
+        raise FileNotFoundError(
+            f"Required metadata file missing: '{txt_path}'. "
+            "Download additional-information.txt from PhysioNet Apnea-ECG v1.0.0; "
+            "refusing to silently assume all recordings are distinct subjects."
+        )
 
-    return {}, "unavailable_fallback"
+    for line in txt_path.read_text(errors="replace").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 12:
+            continue
+        rid = parts[0]
+        if not (rid[0] in ("a", "b", "c") and len(rid) == 3 and rid[1:].isdigit()):
+            continue
+        sex = parts[9].upper()
+        if sex not in ("M", "F"):
+            raise ValueError(
+                f"Unexpected Sex column value {parts[9]!r} in row for {rid}: {line!r}"
+            )
+        age = _safe_float(parts[8])
+        height = _safe_float(parts[10])
+        weight = _safe_float(parts[11])
+        if age is None or height is None or weight is None:
+            raise ValueError(
+                f"Could not parse Age/Height/Weight columns for {rid}: {line!r}"
+            )
+        meta[rid] = {
+            "age": age,
+            "sex": sex,
+            "height": height,
+            "weight": weight,
+            "class": rid[0],
+        }
+    if not meta:
+        raise ValueError(f"No valid a/b/c metadata rows parsed from '{txt_path}'")
+    return meta, str(txt_path)
 
 
 def _safe_float(val: Any) -> float | None:
@@ -156,14 +178,28 @@ def build_subject_map(
                 parent[ra] = rb
 
     ambiguous_pairs: list[dict[str, Any]] = []
+    # Known duplicate recording pair in PhysioNet Apnea-ECG (c05 / c06).
+    if "c05" in parent and "c06" in parent:
+        union("c05", "c06")
+        ambiguous_pairs.append(
+            {
+                "pair": ["c05", "c06"],
+                "label": "forced_duplicate_recording",
+                "reason": "known duplicate recording pair in PhysioNet Apnea-ECG",
+            }
+        )
+
     if meta:
         for i, r1 in enumerate(records):
             for r2 in records[i + 1 :]:
+                if [r1, r2] == ["c05", "c06"]:
+                    continue
                 if _records_possibly_same_subject(meta.get(r1, {}), meta.get(r2, {})):
                     union(r1, r2)
                     ambiguous_pairs.append(
                         {
                             "pair": [r1, r2],
+                            "label": "suspected_subject_group",
                             "reason": "matching sex and age/height/weight within ±1",
                         }
                     )
@@ -174,27 +210,34 @@ def build_subject_map(
 
     record_to_subject: dict[str, str] = {}
     subject_clusters: dict[str, list[str]] = {}
+    cluster_labels: dict[str, str] = {}
     for idx, (_root, members) in enumerate(sorted(clusters.items()), start=1):
         sid = f"subj_{idx:03d}"
         subject_clusters[sid] = members
+        if set(members) == {"c05", "c06"}:
+            cluster_labels[sid] = "forced_duplicate_recording"
+        elif len(members) > 1:
+            cluster_labels[sid] = "suspected_subject_group"
+        else:
+            cluster_labels[sid] = "single_record"
         for r in members:
             record_to_subject[r] = sid
 
-    verification_required = source == "unavailable_fallback" or len(ambiguous_pairs) > 0
+    verification_required = len(ambiguous_pairs) > 0
     return {
         "metadata_source": source,
         "rules": (
-            "Records sharing sex and age/height/weight within ±1 unit (where at least "
-            "2 numeric fields are present) are merged into one conservative subject "
-            "cluster via union-find so ambiguous repeat-night recordings cannot split "
-            "across train/val/test. If metadata is unavailable, each record is treated "
-            "as a separate subject with verification_required=true."
+            "c05 and c06 are forced into the same subject group (known duplicate "
+            "recording). Other records sharing sex and age/height/weight within ±1 "
+            "unit (at least 2 numeric fields) are merged via union-find and labeled "
+            "suspected_subject_group so ambiguous repeat nights cannot cross splits."
         ),
         "verification_required": verification_required,
         "n_records": len(records),
         "n_subjects": len(subject_clusters),
         "record_to_subject": record_to_subject,
         "subject_clusters": subject_clusters,
+        "cluster_labels": cluster_labels,
         "ambiguous_pairs": ambiguous_pairs,
     }
 
@@ -428,18 +471,18 @@ def _extract_records_features(
     patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
     record_ids: list[str],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Extract within-recording features, windows, and labels (never crossing recs)."""
-    all_windows, all_feats, all_labels = [], [], []
+    """Extract within-recording features and reuse saved quality masks from preprocess."""
+    all_feats, all_labels, all_quality = [], [], []
     for rid in record_ids:
-        windows, labels, _ = patients[rid]
+        windows, labels, quality = patients[rid]
         feats = np.stack([extract_window_features(w, SAMPLE_RATE) for w in windows])
-        all_windows.append(windows)
         all_feats.append(feats)
         all_labels.append(labels)
+        all_quality.append(np.asarray(quality, dtype=bool))
     return (
-        np.concatenate(all_windows),
         np.concatenate(all_feats),
         np.concatenate(all_labels),
+        np.concatenate(all_quality),
     )
 
 
@@ -455,16 +498,11 @@ def _evaluate_regime_logreg(
     for c_idx, (clinic_name, parts) in enumerate(
         sorted(clinic_splits.items()), start=1
     ):
-        tr_w, tr_x, tr_y = _extract_records_features(patients, parts["train"])
-        va_w, va_x, va_y = _extract_records_features(patients, parts["val"])
-        te_w, te_x, te_y = _extract_records_features(patients, parts["test"])
+        tr_x, tr_y, tr_q = _extract_records_features(patients, parts["train"])
+        va_x, va_y, va_q = _extract_records_features(patients, parts["val"])
+        te_x, te_y, te_q = _extract_records_features(patients, parts["test"])
 
-        # Fit quality gate STRICTLY on training windows only.
-        gate = fit_quality_gate(tr_w)
-        tr_q = apply_quality_gate(tr_w, gate)
-        va_q = apply_quality_gate(va_w, gate)
-        te_q = apply_quality_gate(te_w, gate)
-
+        # Reuse the pre-normalization quality mask saved in data/processed/.
         coverage = {
             "train_pct": round(float(tr_q.mean() * 100.0), 2),
             "val_pct": round(float(va_q.mean() * 100.0), 2),
@@ -498,7 +536,7 @@ def _evaluate_regime_logreg(
         fold_filtered.append(filtered_metrics)
         fold_all.append(all_metrics)
         per_clinic[clinic_name] = {
-            "quality_gate_params": gate,
+            "quality_mask_source": "data/processed/*_q.npy (pre-normalization gate)",
             "coverage": coverage,
             "validation_operating_point": op,
             "apnea_minutes_per_hour": rate["apnea_minutes_per_hour"],

@@ -1,0 +1,79 @@
+{
+  "model": "cnn",
+  "strategy": "fedavg",
+  "rounds": 3,
+  "local_epochs": 1,
+  "batch_size": 16,
+  "learning_rate": 0.001,
+  "pos_weight": 1.6551436185836792,
+  "mu": 0.0,
+  "use_dp": true,
+  "secure_mode": false,
+  "dp_scope": "window-level (protects individual 1-minute windows, NOT whole subjects)",
+  "privacy_status": "window-level DP-SGD",
+  "noise_multiplier": 1.0,
+  "max_grad_norm": 1.0,
+  "delta": 1e-05,
+  "seed": 42,
+  "clinics": {
+    "clinic_1": {
+      "train": [
+        "a01",
+        "a07",
+        "a14",
+        "a15",
+        "a16",
+        "b04",
+        "c04",
+        "c08"
+      ],
+      "val": [
+        "a09",
+        "a18",
+        "c01"
+      ],
+      "test": [
+        "a05",
+        "a10",
+        "a20"
+      ]
+    },
+    "clinic_2": {
+      "train": [
+        "a06",
+        "a11",
+        "a17",
+        "a19",
+        "b01"
+      ],
+      "val": [
+        "c03",
+        "c10"
+      ],
+      "test": [
+        "b02",
+        "b03"
+      ]
+    },
+    "clinic_3": {
+      "train": [
+        "a02",
+        "a08",
+        "a13",
+        "b05",
+        "c05",
+        "c06",
+        "c07"
+      ],
+      "val": [
+        "a04",
+        "a12"
+      ],
+      "test": [
+        "a03",
+        "c02",
+        "c09"
+      ]
+    }
+  }
+}

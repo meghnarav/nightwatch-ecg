@@ -20,7 +20,7 @@ if __package__ == "backend.worker":
         init_db,
     )
     from ..src.evaluate import apnea_rate_summary
-    from ..src.models import MODEL_CLASSES, build_model
+    from ..src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from ..src.preprocess import preprocess_signal
 else:
     from api.db import (
@@ -32,7 +32,7 @@ else:
         init_db,
     )
     from src.evaluate import apnea_rate_summary
-    from src.models import MODEL_CLASSES, build_model
+    from src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from src.preprocess import preprocess_signal
 
 MODEL_ARCH = os.getenv("MODEL_ARCH", "cnn").lower()
@@ -87,10 +87,15 @@ def load_inference_model(
 
 
 def run_inference(model: torch.nn.Module, windows: np.ndarray) -> np.ndarray:
+    inputs = (
+        build_temporal_windows(windows, half_context=2)
+        if isinstance(model, TemporalContextModel)
+        else windows
+    )
     probs = []
     with torch.no_grad():
-        for start in range(0, len(windows), 32):
-            batch = torch.from_numpy(windows[start : start + 32]).float()
+        for start in range(0, len(inputs), 32):
+            batch = torch.from_numpy(inputs[start : start + 32]).float()
             out = torch.sigmoid(model(batch)).cpu().numpy()
             probs.extend(np.atleast_1d(out))
     return np.asarray(probs, dtype=np.float32)

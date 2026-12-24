@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, cast
 
+import numpy as np
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
@@ -18,9 +19,10 @@ try:
     )
     from .models import DP_SCOPE_MESSAGE, MODEL_CLASSES, build_model
     from .preprocess import split_clinics
-    from .splits import DEFAULT_FOLDS_PATH, load_folds
+    from .splits import load_folds
     from .train_central import (
         combine_patients,
+        compute_pos_weight,
         load_patients,
         plot_privacy_utility,
         predict,
@@ -40,6 +42,7 @@ except ImportError:
     from splits import DEFAULT_FOLDS_PATH, load_folds
     from train_central import (
         combine_patients,
+        compute_pos_weight,
         load_patients,
         plot_privacy_utility,
         predict,
@@ -197,7 +200,9 @@ def run_federated_training(
     test_ids = [r for p in clinic_splits.values() for r in p["test"]]
 
     global_model = build_model(model_name, use_dp=effective_dp).to(device)
-    criterion = nn.BCEWithLogitsLoss()
+    pooled_train_data = combine_patients(patients, train_ids, temporal=temporal)
+    pos_weight = compute_pos_weight(pooled_train_data, device)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
     val_loader = DataLoader(
         combine_patients(patients, val_ids, temporal=temporal), batch_size=batch_size
@@ -367,17 +372,16 @@ def run_federated_training(
             best_state = copy.deepcopy(global_model.state_dict())
 
     global_model.load_state_dict(best_state)
-    val_y, val_p = predict(global_model, val_loader, device)
-    op = tune_threshold(val_y, val_p)
 
-    # Evaluate final held-out test records (both quality-filtered and all minutes).
+    # Select, threshold, and evaluate the EXACT same model(s) that are tested.
+    val_rec_outputs: dict[str, Any] = {}
     if strategy == "fedavg_personalized":
         privacy_status = (
             "non-private (post-DP local fine-tuning)"
             if effective_dp
             else "non-private (local fine-tuning)"
         )
-        print(f"privacy_status: {privacy_status}")
+        print(f"privacy_status: {privacy_status}", flush=True)
         rec_outputs = {}
         for rt in runtimes:
             head_model = build_model(model_name, use_dp=effective_dp).to(device)
@@ -403,6 +407,16 @@ def run_federated_training(
                 loader=clinic_loader,
             )
             _train_local_epochs(head_rt, criterion, local_epochs, device)
+            val_rec_outputs.update(
+                predict_recordings(
+                    head_model,
+                    patients,
+                    rt.val_ids,
+                    device,
+                    batch_size,
+                    temporal=temporal,
+                )
+            )
             rec_outputs.update(
                 predict_recordings(
                     head_model,
@@ -413,13 +427,35 @@ def run_federated_training(
                     temporal=temporal,
                 )
             )
+        all_val_y = [
+            int(v)
+            for lbls, _, q in val_rec_outputs.values()
+            for v in np.asarray(lbls)[np.asarray(q, dtype=bool)]
+        ]
+        all_val_p = [
+            float(v)
+            for _, prbs, q in val_rec_outputs.values()
+            for v in np.asarray(prbs)[np.asarray(q, dtype=bool)]
+        ]
+        op = tune_threshold(all_val_y, all_val_p)
     elif strategy == "local_only":
         privacy_status = "non-private"
         rec_outputs = {}
         for rt in runtimes:
+            local_eval_model = _unwrap_module(rt.model)
+            val_rec_outputs.update(
+                predict_recordings(
+                    local_eval_model,
+                    patients,
+                    rt.val_ids,
+                    device,
+                    batch_size,
+                    temporal=temporal,
+                )
+            )
             rec_outputs.update(
                 predict_recordings(
-                    _unwrap_module(rt.model),
+                    local_eval_model,
                     patients,
                     rt.test_ids,
                     device,
@@ -427,8 +463,21 @@ def run_federated_training(
                     temporal=temporal,
                 )
             )
+        all_val_y = [
+            int(v)
+            for lbls, _, q in val_rec_outputs.values()
+            for v in np.asarray(lbls)[np.asarray(q, dtype=bool)]
+        ]
+        all_val_p = [
+            float(v)
+            for _, prbs, q in val_rec_outputs.values()
+            for v in np.asarray(prbs)[np.asarray(q, dtype=bool)]
+        ]
+        op = tune_threshold(all_val_y, all_val_p)
     else:
         privacy_status = "window-level DP-SGD" if effective_dp else "non-private"
+        val_y, val_p = predict(global_model, val_loader, device)
+        op = tune_threshold(val_y, val_p)
         rec_outputs = predict_recordings(
             global_model, patients, test_ids, device, batch_size, temporal=temporal
         )
@@ -448,6 +497,7 @@ def run_federated_training(
         "local_epochs": local_epochs,
         "batch_size": batch_size,
         "learning_rate": learning_rate,
+        "pos_weight": float(pos_weight.item()),
         "mu": effective_mu,
         "use_dp": effective_dp,
         "secure_mode": secure_mode if effective_dp else False,
@@ -494,12 +544,15 @@ def run_dp_sweep(
     delta=1e-5,
     secure_mode=False,
     seed=42,
+    clinics=None,
+    output_dir="",
     plot_path="results/privacy_vs_utility.png",
 ):
-    """Run DP sweep on fedavg; record window-level (epsilon, delta) and secure_mode."""
+    """Run DP sweep on fedavg with identical clinics/test records across all runs."""
     sweep_results = []
     for nm in noise_multipliers:
         use_dp = nm > 0.0
+        run_dir = f"{output_dir}/dp_nm_{nm}" if output_dir else ""
         _, payload = run_federated_training(
             patients=patients,
             model_name=model_name,
@@ -514,6 +567,8 @@ def run_dp_sweep(
             delta=delta,
             secure_mode=secure_mode,
             seed=seed,
+            clinics=clinics,
+            output_dir=run_dir,
         )
         sweep_results.append(
             {
@@ -522,6 +577,7 @@ def run_dp_sweep(
                 "secure_mode": payload["secure_mode"],
                 "epsilon": payload["privacy"].get("overall_epsilon"),
                 "client_epsilons": payload["privacy"].get("client_epsilons", {}),
+                "client_accounting": payload["privacy"].get("client_accounting", {}),
                 "delta": payload["privacy"].get("delta"),
                 "val_selection_score": payload["val_selection_score"],
                 "f1": payload["test"]["f1"],
@@ -554,19 +610,15 @@ def main():
     parser.add_argument("--noise_multipliers", nargs="+", type=float, default=None)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--delta", type=float, default=1e-5)
-    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--folds-path", required=True)
     parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="")
     parser.add_argument("--plot-out", default="results/privacy_vs_utility.png")
     args = parser.parse_args()
 
-    from pathlib import Path
-
     patients = load_patients(args.data_dir)
-    clinic_splits = None
-    if args.folds_path and Path(args.folds_path).exists():
-        clinic_splits, _, _ = load_folds(args.folds_path, regime=args.regime)
+    clinic_splits, _, _ = load_folds(args.folds_path, regime=args.regime)
     if args.noise_multipliers is not None:
         sweep = run_dp_sweep(
             patients=patients,
@@ -580,6 +632,8 @@ def main():
             delta=args.delta,
             secure_mode=args.secure_mode,
             seed=args.seed,
+            clinics=clinic_splits,
+            output_dir=args.output_dir or "runs/dp_sweep",
             plot_path=args.plot_out,
         )
         print(f"dp_sweep_count={len(sweep)} plot={args.plot_out}")
