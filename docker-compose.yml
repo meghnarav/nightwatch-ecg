@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: apnea
+      POSTGRES_PASSWORD: apnea_dev_password
+      POSTGRES_DB: apnea
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apnea -d apnea"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://apnea:apnea_dev_password@db:5432/apnea
+      MODEL_ARCH: cnn
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
