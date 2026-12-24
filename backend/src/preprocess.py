@@ -1,6 +1,7 @@
 """Shared preprocessing, signal quality gating, and subject-grouped splitting."""
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -68,13 +69,20 @@ def bandpass_filter(
 
 def assess_signal_quality(
     window: np.ndarray,
-    min_std: float = 0.1,
-    flatline_diff_tol: float = 1e-4,
+    ref_median: float | None = None,
+    ref_mad_scale: float | None = None,
+    min_std: float = 0.01,
+    flatline_diff_tol: float = 1e-5,
     max_flatline_ratio: float = 0.5,
-    max_abs_z: float = 12.0,
-    max_spike_ratio: float = 0.02,
+    max_abs_z: float = 15.0,
+    max_spike_ratio: float = 0.05,
 ) -> tuple[bool, str]:
-    """Flag flatlined, non-finite, low-variance, or spike-corrupted 1-minute windows."""
+    """Run quality checks on an un-normalized filtered 1-minute window.
+
+    Uses robust center/scale (median & median-of-window-stds) so sharp normal
+    QRS R-peaks pass while extreme artifacts and flatlines are rejected BEFORE
+    computing per-recording z-score mean/std.
+    """
     arr = np.asarray(window, dtype=np.float64)
     if arr.size == 0 or not np.all(np.isfinite(arr)):
         return False, "non_finite"
@@ -87,11 +95,17 @@ def assess_signal_quality(
     if flat_ratio > max_flatline_ratio:
         return False, "flatline"
 
-    abs_vals = np.abs(arr)
-    if float(abs_vals.max()) > max_abs_z:
+    center = float(np.median(arr)) if ref_median is None else float(ref_median)
+    if ref_mad_scale is None:
+        scale = max(std, np.finfo(float).eps)
+    else:
+        scale = max(float(ref_mad_scale), np.finfo(float).eps)
+
+    robust_z = np.abs((arr - center) / scale)
+    if float(robust_z.max()) > max_abs_z:
         return False, "extreme_spike"
 
-    spike_ratio = float(np.mean(abs_vals > 6.0))
+    spike_ratio = float(np.mean(robust_z > 6.0))
     if spike_ratio > max_spike_ratio:
         return False, "excessive_spikes"
 
@@ -105,9 +119,12 @@ def preprocess_signal(
 ) -> dict:
     """Single shared preprocessing entrypoint for BOTH training and API/worker.
 
-    Applies 0.5-45 Hz Butterworth bandpass filtering, per-recording z-score
-    normalization, 6,000-sample (1-min at 100 Hz) segmentation, and the Signal
-    Quality Gate. Always returns coverage (% windows kept).
+    Order (critical to prevent artifact distortion):
+      1. 0.5-45 Hz Butterworth bandpass filter (un-normalized)
+      2. Segment into 6,000-sample (1-min at 100 Hz) windows
+      3. Run Signal Quality Gate on un-normalized filtered windows using robust MAD
+      4. Fit per-recording z-score mean/std ONLY on accepted (quality_ok=True) windows
+      5. Z-score normalize all windows using that accepted-only mean/std
     """
     if sample_rate != SAMPLE_RATE:
         raise ValueError(f"expected sample_rate={SAMPLE_RATE} Hz, got {sample_rate} Hz")
@@ -117,24 +134,43 @@ def preprocess_signal(
         raise ValueError(f"expected 1D ECG signal, got shape {raw.shape}")
 
     filtered = bandpass_filter(raw, sample_rate=sample_rate)
-    mean, std = float(filtered.mean()), float(filtered.std())
-    normalized = (filtered - mean) / max(std, np.finfo(float).eps)
-
-    count = len(normalized) // WINDOW_SAMPLES
+    count = len(filtered) // WINDOW_SAMPLES
     if labels is not None:
         count = min(count, len(labels))
     if count == 0:
         raise ValueError("recording does not contain a complete 1-minute window")
 
-    windows = (
-        normalized[: count * WINDOW_SAMPLES]
-        .reshape(count, WINDOW_SAMPLES)
-        .astype(np.float32)
-    )
-    quality_results = [assess_signal_quality(w) for w in windows]
+    raw_windows = filtered[: count * WINDOW_SAMPLES].reshape(count, WINDOW_SAMPLES)
+
+    # Use median window std (immune to huge artifact spikes and flatlines, while
+    # preserving natural QRS R-peak amplitude energy unlike baseline-heavy MAD).
+    finite_mask = np.all(np.isfinite(raw_windows), axis=1)
+    if np.any(finite_mask):
+        finite_wins = raw_windows[finite_mask]
+        rec_median = float(np.median(finite_wins))
+        win_stds = finite_wins.std(axis=1)
+        rec_ref_std = max(float(np.median(win_stds)), 1e-6)
+    else:
+        rec_median, rec_ref_std = 0.0, 1.0
+
+    quality_results = [
+        assess_signal_quality(w, ref_median=rec_median, ref_mad_scale=rec_ref_std)
+        for w in raw_windows
+    ]
     quality_ok = np.asarray([ok for ok, _ in quality_results], dtype=bool)
     quality_reasons = [reason for _, reason in quality_results]
     coverage = float(quality_ok.mean()) if count > 0 else 0.0
+
+    # Fit z-score mean & std ONLY across accepted (quality_ok=True) windows.
+    if np.any(quality_ok):
+        accepted = raw_windows[quality_ok]
+        z_mean = float(accepted.mean())
+        z_std = max(float(accepted.std()), np.finfo(float).eps)
+    else:
+        z_mean = 0.0
+        z_std = 1.0
+
+    windows = ((raw_windows - z_mean) / z_std).astype(np.float32)
     trimmed_labels = (
         np.asarray(labels[:count], dtype=np.int64) if labels is not None else None
     )
@@ -145,6 +181,8 @@ def preprocess_signal(
         "quality_reasons": quality_reasons,
         "coverage": coverage,
         "coverage_pct": round(coverage * 100.0, 2),
+        "norm_mean": z_mean,
+        "norm_std": z_std,
     }
 
 
@@ -281,10 +319,16 @@ def split_clinics(
 
 
 def discover_records(data_dir: str | Path = "data/raw") -> list[str]:
-    """Find PhysioNet record IDs in data_dir with matching .apn annotation files."""
+    """Find the 35 labeled single-lead ECG records (a01-a20, b01-b05, c01-c10).
+
+    Explicitly skips extra/respiration records such as *r and *er.
+    """
     data_path = Path(data_dir)
+    pattern = re.compile(r"^[abc]\d{2}$")
     return sorted(
-        p.stem for p in data_path.glob("*.apn") if p.with_suffix(".hea").exists()
+        p.stem
+        for p in data_path.glob("*.apn")
+        if pattern.fullmatch(p.stem) and p.with_suffix(".hea").exists()
     )
 
 

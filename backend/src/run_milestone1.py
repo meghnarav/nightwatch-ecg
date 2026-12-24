@@ -32,6 +32,7 @@ from .preprocess import (
     preprocess_signal,
     record_group,
 )
+from .splits import DEFAULT_FOLDS_PATH, save_folds
 from .train_central import load_patients
 
 
@@ -584,6 +585,7 @@ def run_milestone1(
 
     # Steps 2, 3, 4: Clinic-first splits, strict leakage assertion, LogReg baseline.
     regimes_output: dict[str, Any] = {}
+    canonical_regimes: dict[str, dict[str, dict[str, list[str]]]] = {}
     for regime in ("balanced", "skewed"):
         clinic_splits = create_clinic_splits(
             patients, record_to_subject, regime=regime, clinic_count=3, seed=seed
@@ -591,12 +593,21 @@ def run_milestone1(
         split_counts = _print_split_table(regime, clinic_splits, record_to_subject)
         assert_zero_leakage(clinic_splits, record_to_subject)
         print(f"  [PASS] Zero subject leakage asserted for regime={regime}")
+        canonical_regimes[regime] = clinic_splits
         eval_res = _evaluate_regime_logreg(patients, clinic_splits, seed=seed)
         regimes_output[regime] = {
             "counts": split_counts,
             "splits": clinic_splits,
             **eval_res,
         }
+
+    folds_path = save_folds(
+        results_path / DEFAULT_FOLDS_PATH.name,
+        regimes=canonical_regimes,
+        record_to_subject=record_to_subject,
+        seed=seed,
+    )
+    print(f"Saved canonical folds: {folds_path}")
 
     runtime_seconds = round(time.perf_counter() - start, 3)
     output_payload = {
@@ -605,6 +616,7 @@ def run_milestone1(
         "config": {
             "raw_dir": raw_dir,
             "processed_dir": processed_dir,
+            "folds_path": str(folds_path),
             "synthetic": synthetic,
             "clinic_count": 3,
             "class_weight": "balanced",

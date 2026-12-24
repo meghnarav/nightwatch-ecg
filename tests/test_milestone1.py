@@ -79,10 +79,18 @@ def test_quality_gate_fit_only_on_train():
 
 
 def test_run_milestone1_synthetic_writes_artifacts(tmp_path):
+    from backend.src.splits import load_folds
+
     payload = run_milestone1(results_dir=str(tmp_path), seed=42, synthetic=True)
     assert (tmp_path / "subject_map.json").exists()
     assert (tmp_path / "milestone1_logreg.json").exists()
+    assert (tmp_path / "folds.json").exists()
     assert set(payload["regimes"].keys()) == {"balanced", "skewed"}
+
+    # Canonical folds.json must match the exact splits run by Milestone 1.
+    for regime in ("balanced", "skewed"):
+        loaded_clinics, _, _ = load_folds(tmp_path / "folds.json", regime=regime)
+        assert loaded_clinics == payload["regimes"][regime]["splits"]
 
     saved = json.loads((tmp_path / "milestone1_logreg.json").read_text())
     assert "seed" in saved and "runtime_seconds" in saved

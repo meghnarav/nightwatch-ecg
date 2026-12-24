@@ -19,6 +19,7 @@ try:
         tune_threshold,
     )
     from .preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
+    from .splits import DEFAULT_FOLDS_PATH, load_folds
     from .train_central import load_patients
 except ImportError:
     from evaluate import (
@@ -27,6 +28,7 @@ except ImportError:
         tune_threshold,
     )
     from preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
+    from splits import DEFAULT_FOLDS_PATH, load_folds
     from train_central import load_patients
 
 
@@ -163,9 +165,20 @@ def run_hrv_group_kfold(patients, n_splits=3, seed=42, subject_map=None):
     }
 
 
-def train_hrv_baseline(data_dir, output_dir="runs/baseline_hrv", seed=42, n_splits=3):
+def train_hrv_baseline(
+    data_dir,
+    output_dir="runs/baseline_hrv",
+    seed=42,
+    n_splits=3,
+    folds_path=str(DEFAULT_FOLDS_PATH),
+    regime="balanced",
+):
     patients = load_patients(data_dir)
-    splits = split_patient_ids(list(patients), seed=seed)
+    if folds_path and Path(folds_path).exists():
+        _, global_splits, _ = load_folds(folds_path, regime=regime)
+        splits = global_splits
+    else:
+        splits = split_patient_ids(list(patients), seed=seed)
 
     x_train, y_train = _extract_split(patients, splits["train"])
     x_val, y_val = _extract_split(patients, splits["val"])
@@ -211,9 +224,18 @@ def main():
     parser.add_argument("--data-dir", default="data/processed")
     parser.add_argument("--output-dir", default="runs/baseline_hrv")
     parser.add_argument("--n-splits", type=int, default=3)
+    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    train_hrv_baseline(args.data_dir, args.output_dir, args.seed, args.n_splits)
+    train_hrv_baseline(
+        args.data_dir,
+        args.output_dir,
+        args.seed,
+        args.n_splits,
+        args.folds_path,
+        args.regime,
+    )
 
 
 if __name__ == "__main__":

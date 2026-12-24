@@ -53,16 +53,37 @@ def _log_json(**fields):
     logger.info(json.dumps(fields, default=str))
 
 
-def load_inference_model():
-    arch = MODEL_ARCH if MODEL_ARCH in MODEL_CLASSES else "cnn"
+def load_inference_model(
+    model_path: str | None = None,
+    model_arch: str | None = None,
+    model_version: str | None = None,
+):
+    """Load trained checkpoint or FAIL LOUDLY (never fall back to random weights)."""
+    path_str = MODEL_PATH if model_path is None else model_path
+    if not path_str:
+        raise FileNotFoundError(
+            "MODEL_PATH is not configured; refusing to fall back to random weights."
+        )
+    ckpt = Path(path_str)
+    if not ckpt.is_file():
+        raise FileNotFoundError(
+            f"Model checkpoint not found at '{ckpt}'; "
+            "refusing to fall back to random weights."
+        )
+
+    arch = (model_arch or MODEL_ARCH).lower()
+    if arch not in MODEL_CLASSES:
+        raise ValueError(
+            f"Unsupported MODEL_ARCH '{arch}'; expected {list(MODEL_CLASSES)}"
+        )
     model = build_model(arch, use_dp=False)
-    version = f"{arch}-1d-demo"
-    if MODEL_PATH and Path(MODEL_PATH).exists():
-        state = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
+    try:
+        state = torch.load(ckpt, map_location="cpu", weights_only=True)
         model.load_state_dict(state)
-        version = MODEL_VERSION
+    except Exception as exc:
+        raise RuntimeError(f"Failed to load model checkpoint '{ckpt}': {exc}") from exc
     model.eval()
-    return model, version
+    return model, (model_version or MODEL_VERSION)
 
 
 def run_inference(model: torch.nn.Module, windows: np.ndarray) -> np.ndarray:
@@ -104,9 +125,7 @@ def process_next_job(
 
             signal = np.frombuffer(payload.signal_bytes, dtype=np.float32)
             # Identical shared preprocessing entrypoint used by training.
-            prep = preprocess_signal(
-                signal, labels=None, sample_rate=int(job.sample_rate)
-            )
+            prep = preprocess_signal(signal, labels=None, sample_rate=job.sample_rate)
             extend_job_lease(session, job_id, active_worker, lease_seconds)
 
             probs = run_inference(model, prep["windows"])
@@ -130,7 +149,7 @@ def process_next_job(
             result = {
                 "job_id": job_id,
                 "model_version": job.model_version,
-                "sample_rate": int(job.sample_rate),
+                "sample_rate": job.sample_rate,
                 "locked_threshold": float(job.locked_threshold),
                 **rate,
                 "minutes": minutes,

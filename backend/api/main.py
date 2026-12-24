@@ -20,20 +20,42 @@ if __package__ == "backend.api":
     from ..src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
     from .db import AnalysisJob, JobPayload, SessionLocal, init_db
 else:
+    from api.db import AnalysisJob, JobPayload, SessionLocal, init_db
     from src.models import MODEL_CLASSES
     from src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
-
-    from api.db import AnalysisJob, JobPayload, SessionLocal, init_db
 
 ALLOWED_EXTENSIONS = {".npy", ".csv"}
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
 MODEL_ARCH = os.getenv("MODEL_ARCH", "cnn").lower()
+MODEL_PATH = os.getenv("MODEL_PATH", "")
 MODEL_VERSION = os.getenv(
     "MODEL_VERSION",
-    f"{MODEL_ARCH if MODEL_ARCH in MODEL_CLASSES else 'cnn'}-1d-demo",
+    f"{MODEL_ARCH if MODEL_ARCH in MODEL_CLASSES else 'cnn'}-1d-v1",
 )
 # Locked validation threshold loaded from experiment artifact (never user-tuned).
 LOCKED_THRESHOLD = float(os.getenv("LOCKED_THRESHOLD", "0.50"))
+
+
+def validate_model_checkpoint(model_path: str | None = None) -> Path:
+    """Fail loudly if MODEL_PATH is unset, missing, or unreadable."""
+    path_str = MODEL_PATH if model_path is None else model_path
+    if not path_str:
+        raise FileNotFoundError(
+            "MODEL_PATH is not configured; refusing to start with random weights."
+        )
+    ckpt = Path(path_str)
+    if not ckpt.is_file():
+        raise FileNotFoundError(
+            f"Model checkpoint not found at '{ckpt}'; "
+            "refusing to start with random weights."
+        )
+    try:
+        with ckpt.open("rb") as f:
+            f.read(1)
+    except OSError as exc:
+        raise RuntimeError(f"Model checkpoint '{ckpt}' is not readable: {exc}") from exc
+    return ckpt
+
 
 logger = logging.getLogger("apnea_ecg_api")
 if not logger.handlers:
@@ -110,6 +132,7 @@ def parse_uploaded_ecg(filename: str, raw: bytes, sample_rate: int) -> np.ndarra
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    validate_model_checkpoint()
     init_db()
     yield
 

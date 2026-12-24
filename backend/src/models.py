@@ -59,23 +59,22 @@ class CNN1DBaseline(nn.Module):
 
 
 class CNN1DBiLSTM(nn.Module):
-    """1D-CNN encoder followed by a BiLSTM (DPLSTM when use_dp=True)."""
+    """1D-CNN encoder followed by opacus.layers.DPLSTM in ALL runs.
+
+    Using DPLSTM for both use_dp=True and use_dp=False ensures DP comparisons
+    isolate gradient clipping and noise rather than swapping LSTM implementations.
+    """
 
     def __init__(self, use_dp: bool = False):
         super().__init__()
+        from opacus.layers import DPLSTM
+
         self.use_dp = use_dp
         self.encoder = _ECGEncoder()
         self.pool = nn.AdaptiveAvgPool1d(128)
-        if use_dp:
-            from opacus.layers import DPLSTM
-
-            self.recurrent: nn.Module = DPLSTM(
-                input_size=32, hidden_size=64, batch_first=True, bidirectional=True
-            )
-        else:
-            self.recurrent = nn.LSTM(
-                input_size=32, hidden_size=64, batch_first=True, bidirectional=True
-            )
+        self.recurrent: nn.Module = DPLSTM(
+            input_size=32, hidden_size=64, batch_first=True, bidirectional=True
+        )
         self.classifier = nn.Linear(128, 1)
 
     def forward(self, x):

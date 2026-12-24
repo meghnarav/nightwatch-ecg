@@ -2,6 +2,7 @@
 
 import argparse
 import copy
+import time
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -17,6 +18,7 @@ try:
     )
     from .models import DP_SCOPE_MESSAGE, MODEL_CLASSES, build_model
     from .preprocess import split_clinics
+    from .splits import DEFAULT_FOLDS_PATH, load_folds
     from .train_central import (
         combine_patients,
         load_patients,
@@ -24,6 +26,7 @@ try:
         predict,
         predict_recordings,
         save_run,
+        select_device,
         selection_score,
     )
 except ImportError:
@@ -34,6 +37,7 @@ except ImportError:
     )
     from models import DP_SCOPE_MESSAGE, MODEL_CLASSES, build_model
     from preprocess import split_clinics
+    from splits import DEFAULT_FOLDS_PATH, load_folds
     from train_central import (
         combine_patients,
         load_patients,
@@ -41,6 +45,7 @@ except ImportError:
         predict,
         predict_recordings,
         save_run,
+        select_device,
         selection_score,
     )
 
@@ -116,12 +121,16 @@ def _train_local_epochs(
     device: torch.device,
     mu: float = 0.0,
     global_state: dict[str, torch.Tensor] | None = None,
-) -> None:
+) -> tuple[int, int]:
+    """Train local epochs and return (executed_steps, skipped_empty_batches)."""
     runtime.model.train()
     unwrapped = _unwrap_module(runtime.model)
+    executed_steps = 0
+    skipped_empty = 0
     for _ in range(local_epochs):
         for x, y in runtime.loader:
             if len(x) == 0:
+                skipped_empty += 1
                 continue
             x, y = x.to(device), y.to(device)
             runtime.optimizer.zero_grad()
@@ -130,6 +139,8 @@ def _train_local_epochs(
                 loss = loss + 0.5 * mu * _proximal_penalty(unwrapped, global_state)
             loss.backward()
             runtime.optimizer.step()
+            executed_steps += 1
+    return executed_steps, skipped_empty
 
 
 def run_federated_training(
@@ -168,7 +179,7 @@ def run_federated_training(
 
     torch.manual_seed(seed)
     if device is None:
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = select_device(use_dp=effective_dp)
 
     clinic_splits = (
         clinics
@@ -261,10 +272,13 @@ def run_federated_training(
     best_state = copy.deepcopy(global_model.state_dict())
     history: list[dict[str, Any]] = []
 
+    cumulative_steps: dict[str, int] = {rt.name: 0 for rt in runtimes}
     for round_idx in range(1, rounds + 1):
+        round_start = time.perf_counter()
         client_states: list[dict[str, torch.Tensor]] = []
         client_sizes: list[int] = []
         client_epsilons: dict[str, float] = {}
+        client_accounting: dict[str, dict[str, Any]] = {}
         global_state = {
             k: v.detach().clone() for k, v in global_model.state_dict().items()
         }
@@ -274,7 +288,7 @@ def run_federated_training(
             if strategy != "local_only":
                 unwrapped.load_state_dict(global_state)
 
-            _train_local_epochs(
+            exec_steps, skipped = _train_local_epochs(
                 rt,
                 criterion=criterion,
                 local_epochs=local_epochs,
@@ -282,12 +296,23 @@ def run_federated_training(
                 mu=effective_mu,
                 global_state=global_state if effective_mu > 0.0 else None,
             )
+            cumulative_steps[rt.name] += exec_steps
 
             if rt.privacy_engine is not None:
                 eps = float(rt.privacy_engine.get_epsilon(delta))
                 client_epsilons[rt.name] = eps
+                acct_hist = rt.privacy_engine.accountant.history
+                total_steps = sum(int(s) for _, _, s in acct_hist)
+                last_sr = float(acct_hist[-1][1]) if acct_hist else 0.0
+                client_accounting[rt.name] = {
+                    "steps": total_steps,
+                    "executed_steps": cumulative_steps[rt.name],
+                    "skipped_empty_batches": skipped,
+                    "sample_rate": last_sr,
+                }
                 print(
                     f"  {rt.name} epsilon={eps:.2f} (delta={delta}, "
+                    f"steps={total_steps}, sample_rate={last_sr:.4f}, "
                     f"secure_mode={secure_mode})"
                 )
 
@@ -320,13 +345,20 @@ def run_federated_training(
                     "secure_mode": secure_mode if effective_dp else False,
                     "delta": delta if effective_dp else None,
                     "client_epsilons": client_epsilons if effective_dp else {},
+                    "client_accounting": client_accounting if effective_dp else {},
                     "overall_epsilon": overall_epsilon,
                 },
             }
         )
+        elapsed = time.perf_counter() - round_start
+        val_f1 = val_report["f1"]
+        val_f1_str = f"{val_f1:.3f}" if val_f1 is not None else "N/A"
+        eps_str = f"{overall_epsilon:.2f}" if overall_epsilon is not None else "none"
         print(
-            f"[{strategy}] round={round_idx}/{rounds} "
-            f"val_score={val_score:.3f} overall_epsilon={overall_epsilon}"
+            f"Epoch {round_idx}/{rounds} | strategy={strategy} | "
+            f"val_f1={val_f1_str} | val_score={val_score:.3f} | "
+            f"epsilon={eps_str} | elapsed={elapsed:.1f}s",
+            flush=True,
         )
 
         if val_score > best_val_score:
@@ -340,6 +372,12 @@ def run_federated_training(
 
     # Evaluate final held-out test records (both quality-filtered and all minutes).
     if strategy == "fedavg_personalized":
+        privacy_status = (
+            "non-private (post-DP local fine-tuning)"
+            if effective_dp
+            else "non-private (local fine-tuning)"
+        )
+        print(f"privacy_status: {privacy_status}")
         rec_outputs = {}
         for rt in runtimes:
             head_model = build_model(model_name, use_dp=effective_dp).to(device)
@@ -376,6 +414,7 @@ def run_federated_training(
                 )
             )
     elif strategy == "local_only":
+        privacy_status = "non-private"
         rec_outputs = {}
         for rt in runtimes:
             rec_outputs.update(
@@ -389,6 +428,7 @@ def run_federated_training(
                 )
             )
     else:
+        privacy_status = "window-level DP-SGD" if effective_dp else "non-private"
         rec_outputs = predict_recordings(
             global_model, patients, test_ids, device, batch_size, temporal=temporal
         )
@@ -396,7 +436,10 @@ def run_federated_training(
     disagg = disaggregated_report(
         rec_outputs, clinic_map=clinic_map, threshold=op["threshold"]
     )
-    final_privacy = history[-1]["privacy"] if history else {}
+    final_privacy = {
+        **(history[-1]["privacy"] if history else {}),
+        "privacy_status": privacy_status,
+    }
 
     config = {
         "model": model_name,
@@ -409,6 +452,7 @@ def run_federated_training(
         "use_dp": effective_dp,
         "secure_mode": secure_mode if effective_dp else False,
         "dp_scope": DP_SCOPE_MESSAGE if effective_dp else "none (non-DP)",
+        "privacy_status": privacy_status,
         "noise_multiplier": noise_multiplier if effective_dp else None,
         "max_grad_norm": max_grad_norm if effective_dp else None,
         "delta": delta if effective_dp else None,
@@ -419,6 +463,7 @@ def run_federated_training(
         "seed": seed,
         "strategy": strategy,
         "dp_scope": DP_SCOPE_MESSAGE if effective_dp else "none (non-DP)",
+        "privacy_status": privacy_status,
         "secure_mode": secure_mode if effective_dp else False,
         "best_round": best_round,
         "val_selection_score": best_val_score,
@@ -509,12 +554,19 @@ def main():
     parser.add_argument("--noise_multipliers", nargs="+", type=float, default=None)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--delta", type=float, default=1e-5)
+    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="")
     parser.add_argument("--plot-out", default="results/privacy_vs_utility.png")
     args = parser.parse_args()
 
+    from pathlib import Path
+
     patients = load_patients(args.data_dir)
+    clinic_splits = None
+    if args.folds_path and Path(args.folds_path).exists():
+        clinic_splits, _, _ = load_folds(args.folds_path, regime=args.regime)
     if args.noise_multipliers is not None:
         sweep = run_dp_sweep(
             patients=patients,
@@ -551,6 +603,7 @@ def main():
         secure_mode=args.secure_mode,
         seed=args.seed,
         output_dir=out_dir,
+        clinics=clinic_splits,
     )
 
 

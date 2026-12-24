@@ -11,6 +11,7 @@ try:
     from .evaluate import summarize_across_folds
     from .models import DP_SCOPE_MESSAGE, MODEL_CLASSES
     from .preprocess import WINDOW_SAMPLES, preprocess_signal, split_patient_ids
+    from .splits import DEFAULT_FOLDS_PATH, load_folds
     from .train_central import json_safe, load_patients, train_central_model
     from .train_federated import run_dp_sweep, run_federated_training
 except ImportError:
@@ -18,6 +19,7 @@ except ImportError:
     from evaluate import summarize_across_folds
     from models import DP_SCOPE_MESSAGE, MODEL_CLASSES
     from preprocess import WINDOW_SAMPLES, preprocess_signal, split_patient_ids
+    from splits import DEFAULT_FOLDS_PATH, load_folds
     from train_central import json_safe, load_patients, train_central_model
     from train_federated import run_dp_sweep, run_federated_training
 
@@ -50,6 +52,8 @@ def main():
     parser.add_argument(
         "--noise_multipliers", nargs="+", type=float, default=[0.0, 0.5, 1.0, 2.0]
     )
+    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--secure_mode", action="store_true")
     parser.add_argument("--synthetic", action="store_true")
     args = parser.parse_args()
@@ -60,13 +64,18 @@ def main():
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
+    clinic_splits = None
+    if not args.synthetic and args.folds_path and Path(args.folds_path).exists():
+        clinic_splits, splits, _ = load_folds(args.folds_path, regime=args.regime)
+    else:
+        splits = split_patient_ids(list(patients), seed=args.seeds[0])
+
     # 1. HRV baseline across subject-grouped folds.
     hrv = run_hrv_group_kfold(
         patients, n_splits=min(3, len(patients)), seed=args.seeds[0]
     )
 
     # 2. Centralized comparison: pick the single best model STRICTLY on validation.
-    splits = split_patient_ids(list(patients), seed=args.seeds[0])
     central_comparison = {}
     best_model = "cnn"
     best_val_score = -float("inf")
@@ -106,6 +115,7 @@ def main():
                 local_epochs=args.local_epochs,
                 batch_size=args.batch_size,
                 seed=seed,
+                clinics=clinic_splits,
             )
             filtered_runs.append(payload["test"])
             all_runs.append(payload["test_all_minutes"])

@@ -4,6 +4,7 @@ import argparse
 import copy
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ try:
     )
     from .models import MODEL_CLASSES, build_model, build_temporal_windows
     from .preprocess import assess_signal_quality, split_patient_ids
+    from .splits import DEFAULT_FOLDS_PATH, load_folds
 except ImportError:
     from evaluate import (
         compute_classification_report,
@@ -27,6 +29,7 @@ except ImportError:
     )
     from models import MODEL_CLASSES, build_model, build_temporal_windows
     from preprocess import assess_signal_quality, split_patient_ids
+    from splits import DEFAULT_FOLDS_PATH, load_folds
 
 OPTIMIZERS = {
     "sgd": torch.optim.SGD,
@@ -126,6 +129,15 @@ def predict_recordings(
                 probs.extend(np.atleast_1d(out))
             outputs[str(rid)] = (labels, np.asarray(probs, dtype=float), quality)
     return outputs
+
+
+def select_device(use_dp: bool = False) -> torch.device:
+    """Choose mps -> cuda -> cpu when non-DP; avoid MPS for Opacus DP runs."""
+    if not use_dp and torch.backends.mps.is_available():
+        return torch.device("mps")
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    return torch.device("cpu")
 
 
 def selection_score(report: dict) -> float:
@@ -234,7 +246,7 @@ def train_central_model(
     """Train one centralized model; select checkpoint and threshold strictly on val."""
     torch.manual_seed(seed)
     temporal = model_name == "temporal_context"
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = select_device(use_dp=False)
 
     train_data = combine_patients(patients, splits["train"], temporal=temporal)
     train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
@@ -260,6 +272,7 @@ def train_central_model(
     history = []
 
     for epoch in range(1, epochs + 1):
+        epoch_start = time.perf_counter()
         model.train()
         running_loss = 0.0
         for x, y in train_loader:
@@ -273,6 +286,14 @@ def train_central_model(
         val_y, val_p = predict(model, val_loader, device)
         val_report = compute_classification_report(val_y, val_p)
         score = selection_score(val_report)
+        elapsed = time.perf_counter() - epoch_start
+        val_f1 = val_report["f1"]
+        val_f1_str = f"{val_f1:.3f}" if val_f1 is not None else "N/A"
+        print(
+            f"Epoch {epoch}/{epochs} | train_loss={train_loss:.4f} | "
+            f"val_f1={val_f1_str} | elapsed={elapsed:.1f}s",
+            flush=True,
+        )
         history.append({"epoch": epoch, "train_loss": train_loss, "val": val_report})
         if score > best_score:
             best_score = score
@@ -332,12 +353,17 @@ def main():
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--pos-weight", default="auto")
+    parser.add_argument("--folds-path", default=str(DEFAULT_FOLDS_PATH))
+    parser.add_argument("--regime", choices=("balanced", "skewed"), default="balanced")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="")
     args = parser.parse_args()
 
     patients = load_patients(args.data_dir)
-    splits = split_patient_ids(list(patients), seed=args.seed)
+    if args.folds_path and Path(args.folds_path).exists():
+        _, splits, _ = load_folds(args.folds_path, regime=args.regime)
+    else:
+        splits = split_patient_ids(list(patients), seed=args.seed)
     out_dir = args.output_dir or f"runs/central_{args.model}_{args.optimizer}"
     _, payload = train_central_model(
         patients=patients,

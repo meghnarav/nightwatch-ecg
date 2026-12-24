@@ -13,6 +13,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 from opacus import PrivacyEngine
+from opacus.layers import DPLSTM
 from src.baseline_hrv import extract_window_features, run_hrv_group_kfold
 from src.evaluate import (
     apnea_rate_summary,
@@ -20,7 +21,12 @@ from src.evaluate import (
     disaggregated_report,
     tune_threshold,
 )
-from src.models import DP_SCOPE_MESSAGE, build_model, build_temporal_windows
+from src.models import (
+    DP_SCOPE_MESSAGE,
+    CNN1DBiLSTM,
+    build_model,
+    build_temporal_windows,
+)
 from src.preprocess import (
     WINDOW_SAMPLES,
     clear_processed_dir,
@@ -182,7 +188,33 @@ def test_one_epoch_smoke_all_models(model_name, use_dp):
 
     if use_dp:
         assert privacy_engine is not None
+        acct = privacy_engine.accountant.history
+        expected_steps = len(loader)
+        assert sum(int(s) for _, _, s in acct) == expected_steps
+        assert float(acct[-1][1]) == pytest.approx(4 / 8, rel=1e-6)
         assert privacy_engine.get_epsilon(delta=1e-5) > 0.0
+
+
+def test_bilstm_always_uses_dplstm_for_both_dp_modes():
+    m_nodp = cast(CNN1DBiLSTM, build_model("bilstm", use_dp=False))
+    m_dp = cast(CNN1DBiLSTM, build_model("bilstm", use_dp=True))
+    assert isinstance(m_nodp.recurrent, DPLSTM)
+    assert isinstance(m_dp.recurrent, DPLSTM)
+
+
+def test_quality_gate_runs_before_zscore_normalization():
+    t = np.linspace(0, 60.0 * 4, 4 * WINDOW_SAMPLES, endpoint=False)
+    clean_sig = np.sin(2 * np.pi * 1.1 * t)
+    dirty_sig = clean_sig.copy()
+    # Inject a massive artifact spike in minute 3; accepted minutes must keep
+    # identical normalization scale because the gate runs BEFORE z-scoring.
+    dirty_sig[3 * WINDOW_SAMPLES + 1000] = 5000.0
+    clean_out = preprocess_signal(clean_sig)
+    dirty_out = preprocess_signal(dirty_sig)
+    assert bool(dirty_out["quality_ok"][3]) is False
+    assert np.all(dirty_out["quality_ok"][:3])
+    assert dirty_out["norm_std"] == pytest.approx(clean_out["norm_std"], rel=1e-3)
+    assert dirty_out["norm_mean"] == pytest.approx(clean_out["norm_mean"], abs=1e-3)
 
 
 def test_hrv_baseline_and_temporal_windows():
@@ -206,7 +238,7 @@ def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
         patients=patients,
         model_name="cnn",
         strategy="fedavg_personalized",
-        rounds=2,
+        rounds=3,
         local_epochs=1,
         batch_size=2,
         use_dp=True,
@@ -219,12 +251,29 @@ def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
     )
     assert payload["dp_scope"] == DP_SCOPE_MESSAGE
     assert payload["secure_mode"] is False
+    assert payload["privacy_status"] == "non-private (post-DP local fine-tuning)"
+    assert payload["privacy"]["privacy_status"] == (
+        "non-private (post-DP local fine-tuning)"
+    )
     assert (tmp_path / "config.json").exists()
     assert (tmp_path / "metrics.json").exists()
     assert (tmp_path / "model.pt").exists()
-    eps_r1 = payload["history"][0]["privacy"]["overall_epsilon"]
-    eps_r2 = payload["history"][1]["privacy"]["overall_epsilon"]
-    assert eps_r1 > 0.0 and eps_r2 >= eps_r1
+
+    # Strict monotonicity + accountant step/sample_rate verification.
+    eps = [h["privacy"]["overall_epsilon"] for h in payload["history"]]
+    assert eps[0] > 0.0 and eps[1] > eps[0] and eps[2] > eps[1]
+
+    cfg = json.loads((tmp_path / "config.json").read_text())
+    for r_idx, h in enumerate(payload["history"], start=1):
+        for c_name, acct in h["privacy"]["client_accounting"].items():
+            n_windows = sum(
+                len(patients[rid][0]) for rid in cfg["clinics"][c_name]["train"]
+            )
+            expected_sr = 2 / n_windows
+            assert acct["sample_rate"] == pytest.approx(expected_sr, rel=1e-6)
+            assert acct["steps"] == acct["executed_steps"]
+            max_expected_steps = r_idx * (n_windows // 2)
+            assert 0 < acct["steps"] <= max_expected_steps
 
     plot_path = tmp_path / "privacy_vs_utility.png"
     sweep = run_dp_sweep(
@@ -293,7 +342,20 @@ def test_stale_worker_job_recovery():
 
 
 # Gate 6: Upload rejects oversized files, pickled .npy, and missing sample_rate.
-def test_upload_validation_and_export(monkeypatch):
+def test_missing_checkpoint_fails_loudly(tmp_path):
+    from worker.worker import load_inference_model
+
+    missing = str(tmp_path / "does_not_exist.pt")
+    with pytest.raises(FileNotFoundError):
+        load_inference_model(model_path=missing)
+    with pytest.raises(FileNotFoundError):
+        api_main.validate_model_checkpoint(model_path=missing)
+
+
+def test_upload_validation_and_export(monkeypatch, tmp_path):
+    ckpt = tmp_path / "cnn.pt"
+    torch.save(build_model("cnn", use_dp=False).state_dict(), ckpt)
+    monkeypatch.setattr(api_main, "MODEL_PATH", str(ckpt))
     monkeypatch.setattr(api_main, "MAX_UPLOAD_BYTES", 1024)
     with TestClient(api_main.app) as client:
         assert client.get("/api/v1/health").status_code == 200
