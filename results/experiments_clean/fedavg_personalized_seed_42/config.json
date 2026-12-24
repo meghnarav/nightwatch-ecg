@@ -1,11 +1,15 @@
 {
-  "model": "cnn",
+  "model": "bilstm",
   "strategy": "fedavg_personalized",
   "rounds": 3,
   "local_epochs": 1,
   "batch_size": 16,
   "learning_rate": 0.001,
-  "pos_weight": 1.6551436185836792,
+  "pos_weight_per_client": {
+    "clinic_1": 1.0603632926940918,
+    "clinic_2": 2.0161893367767334,
+    "clinic_3": 2.5581140518188477
+  },
   "mu": 0.0,
   "use_dp": false,
   "secure_mode": false,

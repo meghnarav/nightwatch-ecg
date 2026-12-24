@@ -1,191 +1,192 @@
 {
   "seed": 42,
-  "best_epoch": 7,
-  "val_selection_score": 0.8126784251466184,
+  "best_epoch": 1,
+  "selection_metric": "mean_within_recording_roc_auc_min30_apnea",
+  "val_selection_score": 0.6594,
   "validation_operating_point": {
-    "threshold": 0.6214548945426941,
-    "sensitivity": 0.392022792022792,
+    "threshold": 0.5225752592086792,
+    "sensitivity": 0.1886039886039886,
     "false_alarm_rate": 0.09923664122137404
   },
   "val_disaggregated": {
     "overall": {
-      "n_subjects": 7,
-      "apnea_minutes_per_hour": 15.22,
-      "flagged_minutes": 844,
+      "n_subjects": 5,
+      "apnea_minutes_per_hour": 8.78,
+      "flagged_minutes": 487,
       "scorable_minutes": 3327,
       "unscorable_minutes": 92,
       "total_minutes": 3419,
       "coverage_pct": 97.31,
       "quality_filtered": {
         "n_windows": 3327,
-        "accuracy": 0.6324015629696423,
-        "sensitivity": 0.392022792022792,
-        "recall": 0.392022792022792,
+        "accuracy": 0.525097685602645,
+        "sensitivity": 0.1886039886039886,
+        "recall": 0.1886039886039886,
         "specificity": 0.9007633587786259,
         "false_alarm_rate": 0.09923664122137404,
-        "precision": 0.8151658767772512,
-        "f1": 0.5294343978453251,
-        "roc_auc": 0.8126784251466184,
-        "pr_auc": 0.8049472225434569,
+        "precision": 0.6796714579055442,
+        "f1": 0.2952720785013381,
+        "roc_auc": 0.7741730279898218,
+        "pr_auc": 0.7304962488969973,
         "confusion_matrix": {
           "tn": 1416,
           "fp": 156,
-          "fn": 1067,
-          "tp": 688
+          "fn": 1424,
+          "tp": 331
         }
       },
       "all_minutes": {
         "n_windows": 3419,
-        "accuracy": 0.6317636735887686,
-        "sensitivity": 0.3923630326508024,
-        "recall": 0.3923630326508024,
-        "specificity": 0.9001240694789082,
-        "false_alarm_rate": 0.09987593052109181,
-        "precision": 0.8149425287356322,
-        "f1": 0.5296974224878596,
-        "roc_auc": 0.8122050174328946,
-        "pr_auc": 0.8056651616838687,
+        "accuracy": 0.5255922784439895,
+        "sensitivity": 0.18871057000553404,
+        "recall": 0.18871057000553404,
+        "specificity": 0.9032258064516129,
+        "false_alarm_rate": 0.0967741935483871,
+        "precision": 0.6861167002012073,
+        "f1": 0.2960069444444444,
+        "roc_auc": 0.7741667708017208,
+        "pr_auc": 0.7328797950763055,
         "confusion_matrix": {
-          "tn": 1451,
-          "fp": 161,
-          "fn": 1098,
-          "tp": 709
+          "tn": 1456,
+          "fp": 156,
+          "fn": 1466,
+          "tp": 341
         }
       }
     },
     "by_clinic": {
       "unassigned": {
-        "n_subjects": 7,
-        "apnea_minutes_per_hour": 15.22,
-        "flagged_minutes": 844,
+        "n_subjects": 5,
+        "apnea_minutes_per_hour": 8.78,
+        "flagged_minutes": 487,
         "scorable_minutes": 3327,
         "unscorable_minutes": 92,
         "total_minutes": 3419,
         "coverage_pct": 97.31,
         "quality_filtered": {
           "n_windows": 3327,
-          "accuracy": 0.6324015629696423,
-          "sensitivity": 0.392022792022792,
-          "recall": 0.392022792022792,
+          "accuracy": 0.525097685602645,
+          "sensitivity": 0.1886039886039886,
+          "recall": 0.1886039886039886,
           "specificity": 0.9007633587786259,
           "false_alarm_rate": 0.09923664122137404,
-          "precision": 0.8151658767772512,
-          "f1": 0.5294343978453251,
-          "roc_auc": 0.8126784251466184,
-          "pr_auc": 0.8049472225434569,
+          "precision": 0.6796714579055442,
+          "f1": 0.2952720785013381,
+          "roc_auc": 0.7741730279898218,
+          "pr_auc": 0.7304962488969973,
           "confusion_matrix": {
             "tn": 1416,
             "fp": 156,
-            "fn": 1067,
-            "tp": 688
+            "fn": 1424,
+            "tp": 331
           }
         },
         "all_minutes": {
           "n_windows": 3419,
-          "accuracy": 0.6317636735887686,
-          "sensitivity": 0.3923630326508024,
-          "recall": 0.3923630326508024,
-          "specificity": 0.9001240694789082,
-          "false_alarm_rate": 0.09987593052109181,
-          "precision": 0.8149425287356322,
-          "f1": 0.5296974224878596,
-          "roc_auc": 0.8122050174328946,
-          "pr_auc": 0.8056651616838687,
+          "accuracy": 0.5255922784439895,
+          "sensitivity": 0.18871057000553404,
+          "recall": 0.18871057000553404,
+          "specificity": 0.9032258064516129,
+          "false_alarm_rate": 0.0967741935483871,
+          "precision": 0.6861167002012073,
+          "f1": 0.2960069444444444,
+          "roc_auc": 0.7741667708017208,
+          "pr_auc": 0.7328797950763055,
           "confusion_matrix": {
-            "tn": 1451,
-            "fp": 161,
-            "fn": 1098,
-            "tp": 709
+            "tn": 1456,
+            "fp": 156,
+            "fn": 1466,
+            "tp": 341
           }
         }
       }
     },
     "by_record_group": {
       "group_a": {
-        "n_subjects": 4,
-        "apnea_minutes_per_hour": 22.15,
-        "flagged_minutes": 731,
+        "n_subjects": 2,
+        "apnea_minutes_per_hour": 10.45,
+        "flagged_minutes": 345,
         "scorable_minutes": 1980,
         "unscorable_minutes": 73,
         "total_minutes": 2053,
         "coverage_pct": 96.44,
         "quality_filtered": {
           "n_windows": 1980,
-          "accuracy": 0.4388888888888889,
-          "sensitivity": 0.3916761687571266,
-          "recall": 0.3916761687571266,
-          "specificity": 0.8053097345132744,
-          "false_alarm_rate": 0.19469026548672566,
-          "precision": 0.9398084815321477,
-          "f1": 0.5529175050301811,
-          "roc_auc": 0.5932684836681769,
-          "pr_auc": 0.9260557349586992,
+          "accuracy": 0.2732323232323232,
+          "sensitivity": 0.18814139110604333,
+          "recall": 0.18814139110604333,
+          "specificity": 0.9336283185840708,
+          "false_alarm_rate": 0.06637168141592921,
+          "precision": 0.9565217391304348,
+          "f1": 0.3144354454502144,
+          "roc_auc": 0.659133106628591,
+          "pr_auc": 0.9357567513652186,
           "confusion_matrix": {
-            "tn": 182,
-            "fp": 44,
-            "fn": 1067,
-            "tp": 687
+            "tn": 211,
+            "fp": 15,
+            "fn": 1424,
+            "tp": 330
           }
         },
         "all_minutes": {
           "n_windows": 2053,
-          "accuracy": 0.4413054067218704,
-          "sensitivity": 0.3920265780730897,
-          "recall": 0.3920265780730897,
-          "specificity": 0.8016194331983806,
-          "false_alarm_rate": 0.19838056680161945,
-          "precision": 0.9352708058124174,
-          "f1": 0.5524775653531019,
-          "roc_auc": 0.5967131603606511,
-          "pr_auc": 0.9228401352872158,
+          "accuracy": 0.2786166585484657,
+          "sensitivity": 0.18826135105204872,
+          "recall": 0.18826135105204872,
+          "specificity": 0.9392712550607287,
+          "false_alarm_rate": 0.06072874493927125,
+          "precision": 0.9577464788732394,
+          "f1": 0.31466913465987967,
+          "roc_auc": 0.6619388363574411,
+          "pr_auc": 0.9330114015383528,
           "confusion_matrix": {
-            "tn": 198,
-            "fp": 49,
-            "fn": 1098,
-            "tp": 708
+            "tn": 232,
+            "fp": 15,
+            "fn": 1466,
+            "tp": 340
           }
         }
       },
       "group_c": {
         "n_subjects": 3,
-        "apnea_minutes_per_hour": 5.03,
-        "flagged_minutes": 113,
+        "apnea_minutes_per_hour": 6.33,
+        "flagged_minutes": 142,
         "scorable_minutes": 1347,
         "unscorable_minutes": 19,
         "total_minutes": 1366,
         "coverage_pct": 98.61,
         "quality_filtered": {
           "n_windows": 1347,
-          "accuracy": 0.9168522642910171,
+          "accuracy": 0.8953229398663697,
           "sensitivity": 1.0,
           "recall": 1.0,
-          "specificity": 0.9167904903417533,
-          "false_alarm_rate": 0.08320950965824665,
-          "precision": 0.008849557522123894,
-          "f1": 0.017543859649122806,
-          "roc_auc": 0.9977711738484398,
-          "pr_auc": 0.25,
+          "specificity": 0.8952451708766717,
+          "false_alarm_rate": 0.10475482912332838,
+          "precision": 0.007042253521126761,
+          "f1": 0.013986013986013986,
+          "roc_auc": 0.9888558692421991,
+          "pr_auc": 0.0625,
           "confusion_matrix": {
-            "tn": 1234,
-            "fp": 112,
+            "tn": 1205,
+            "fp": 141,
             "fn": 0,
             "tp": 1
           }
         },
         "all_minutes": {
           "n_windows": 1366,
-          "accuracy": 0.91800878477306,
+          "accuracy": 0.8967789165446559,
           "sensitivity": 1.0,
           "recall": 1.0,
-          "specificity": 0.9179487179487179,
-          "false_alarm_rate": 0.08205128205128205,
-          "precision": 0.008849557522123894,
-          "f1": 0.017543859649122806,
-          "roc_auc": 0.9978021978021978,
-          "pr_auc": 0.25,
+          "specificity": 0.8967032967032967,
+          "false_alarm_rate": 0.10329670329670329,
+          "precision": 0.007042253521126761,
+          "f1": 0.013986013986013986,
+          "roc_auc": 0.989010989010989,
+          "pr_auc": 0.0625,
           "confusion_matrix": {
-            "tn": 1253,
-            "fp": 112,
+            "tn": 1224,
+            "fp": 141,
             "fn": 0,
             "tp": 1
           }
@@ -193,187 +194,97 @@
       }
     },
     "by_subject": {
-      "subj_a04": {
+      "subj_004": {
         "n_subjects": 1,
-        "apnea_minutes_per_hour": 0.0,
-        "flagged_minutes": 0,
-        "scorable_minutes": 487,
-        "unscorable_minutes": 5,
-        "total_minutes": 492,
-        "coverage_pct": 98.98,
+        "apnea_minutes_per_hour": 18.16,
+        "flagged_minutes": 316,
+        "scorable_minutes": 1044,
+        "unscorable_minutes": 25,
+        "total_minutes": 1069,
+        "coverage_pct": 97.66,
         "quality_filtered": {
-          "n_windows": 487,
-          "accuracy": 0.07186858316221766,
-          "sensitivity": 0.0,
-          "recall": 0.0,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": null,
-          "f1": 0.0,
-          "roc_auc": 0.4789506953223768,
-          "pr_auc": 0.9155018182504044,
+          "n_windows": 1044,
+          "accuracy": 0.3457854406130268,
+          "sensitivity": 0.3110195674562307,
+          "recall": 0.3110195674562307,
+          "specificity": 0.8082191780821918,
+          "false_alarm_rate": 0.1917808219178082,
+          "precision": 0.9556962025316456,
+          "f1": 0.4693084693084693,
+          "roc_auc": 0.5852037865214508,
+          "pr_auc": 0.952308811790633,
           "confusion_matrix": {
-            "tn": 35,
-            "fp": 0,
-            "fn": 452,
-            "tp": 0
+            "tn": 59,
+            "fp": 14,
+            "fn": 669,
+            "tp": 302
           }
         },
         "all_minutes": {
-          "n_windows": 492,
-          "accuracy": 0.07926829268292683,
-          "sensitivity": 0.0,
-          "recall": 0.0,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": null,
-          "f1": 0.0,
-          "roc_auc": 0.46561385634233315,
-          "pr_auc": 0.9039850579734392,
+          "n_windows": 1069,
+          "accuracy": 0.35547240411599623,
+          "sensitivity": 0.3161094224924012,
+          "recall": 0.3161094224924012,
+          "specificity": 0.8292682926829268,
+          "false_alarm_rate": 0.17073170731707318,
+          "precision": 0.9570552147239264,
+          "f1": 0.4752475247524752,
+          "roc_auc": 0.5956211233844861,
+          "pr_auc": 0.9498154503843025,
           "confusion_matrix": {
-            "tn": 39,
-            "fp": 0,
-            "fn": 453,
-            "tp": 0
+            "tn": 68,
+            "fp": 14,
+            "fn": 675,
+            "tp": 312
           }
         }
       },
-      "subj_a09": {
+      "subj_009": {
         "n_subjects": 1,
-        "apnea_minutes_per_hour": 16.53,
-        "flagged_minutes": 132,
-        "scorable_minutes": 479,
-        "unscorable_minutes": 16,
-        "total_minutes": 495,
-        "coverage_pct": 96.77,
+        "apnea_minutes_per_hour": 1.86,
+        "flagged_minutes": 29,
+        "scorable_minutes": 936,
+        "unscorable_minutes": 48,
+        "total_minutes": 984,
+        "coverage_pct": 95.12,
         "quality_filtered": {
-          "n_windows": 479,
-          "accuracy": 0.46764091858037576,
-          "sensitivity": 0.3333333333333333,
-          "recall": 0.3333333333333333,
-          "specificity": 0.9181818181818182,
-          "false_alarm_rate": 0.08181818181818182,
-          "precision": 0.9318181818181818,
-          "f1": 0.49101796407185627,
-          "roc_auc": 0.7157181571815718,
-          "pr_auc": 0.8906230606030094,
+          "n_windows": 936,
+          "accuracy": 0.19230769230769232,
+          "sensitivity": 0.035759897828863345,
+          "recall": 0.035759897828863345,
+          "specificity": 0.9934640522875817,
+          "false_alarm_rate": 0.006535947712418301,
+          "precision": 0.9655172413793104,
+          "f1": 0.06896551724137931,
+          "roc_auc": 0.7075017320678804,
+          "pr_auc": 0.9229744936217448,
           "confusion_matrix": {
-            "tn": 101,
-            "fp": 9,
-            "fn": 246,
-            "tp": 123
+            "tn": 152,
+            "fp": 1,
+            "fn": 755,
+            "tp": 28
           }
         },
         "all_minutes": {
-          "n_windows": 495,
-          "accuracy": 0.4626262626262626,
-          "sensitivity": 0.32808398950131235,
-          "recall": 0.32808398950131235,
-          "specificity": 0.9122807017543859,
-          "false_alarm_rate": 0.08771929824561403,
-          "precision": 0.9259259259259259,
-          "f1": 0.4844961240310077,
-          "roc_auc": 0.7098586360915412,
-          "pr_auc": 0.8880654876438971,
+          "n_windows": 984,
+          "accuracy": 0.1951219512195122,
+          "sensitivity": 0.03418803418803419,
+          "recall": 0.03418803418803419,
+          "specificity": 0.9939393939393939,
+          "false_alarm_rate": 0.006060606060606061,
+          "precision": 0.9655172413793104,
+          "f1": 0.0660377358490566,
+          "roc_auc": 0.7069153069153069,
+          "pr_auc": 0.9201456813817117,
           "confusion_matrix": {
-            "tn": 104,
-            "fp": 10,
-            "fn": 256,
-            "tp": 125
+            "tn": 164,
+            "fp": 1,
+            "fn": 791,
+            "tp": 28
           }
         }
       },
-      "subj_a12": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 56.12,
-        "flagged_minutes": 521,
-        "scorable_minutes": 557,
-        "unscorable_minutes": 20,
-        "total_minutes": 577,
-        "coverage_pct": 96.53,
-        "quality_filtered": {
-          "n_windows": 557,
-          "accuracy": 0.8922800718132855,
-          "sensitivity": 0.9441233140655106,
-          "recall": 0.9441233140655106,
-          "specificity": 0.18421052631578946,
-          "false_alarm_rate": 0.8157894736842105,
-          "precision": 0.9404990403071017,
-          "f1": 0.9423076923076923,
-          "roc_auc": 0.6807626001419734,
-          "pr_auc": 0.9671263684872735,
-          "confusion_matrix": {
-            "tn": 7,
-            "fp": 31,
-            "fn": 29,
-            "tp": 490
-          }
-        },
-        "all_minutes": {
-          "n_windows": 577,
-          "accuracy": 0.8890814558058926,
-          "sensitivity": 0.9456928838951311,
-          "recall": 0.9456928838951311,
-          "specificity": 0.18604651162790697,
-          "false_alarm_rate": 0.813953488372093,
-          "precision": 0.9351851851851852,
-          "f1": 0.9404096834264432,
-          "roc_auc": 0.6938419998257991,
-          "pr_auc": 0.9661241424860093,
-          "confusion_matrix": {
-            "tn": 8,
-            "fp": 35,
-            "fn": 29,
-            "tp": 505
-          }
-        }
-      },
-      "subj_a18": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 10.24,
-        "flagged_minutes": 78,
-        "scorable_minutes": 457,
-        "unscorable_minutes": 32,
-        "total_minutes": 489,
-        "coverage_pct": 93.46,
-        "quality_filtered": {
-          "n_windows": 457,
-          "accuracy": 0.24726477024070023,
-          "sensitivity": 0.178743961352657,
-          "recall": 0.178743961352657,
-          "specificity": 0.9069767441860465,
-          "false_alarm_rate": 0.09302325581395349,
-          "precision": 0.9487179487179487,
-          "f1": 0.3008130081300813,
-          "roc_auc": 0.6338613638916976,
-          "pr_auc": 0.9413311937317911,
-          "confusion_matrix": {
-            "tn": 39,
-            "fp": 4,
-            "fn": 340,
-            "tp": 74
-          }
-        },
-        "all_minutes": {
-          "n_windows": 489,
-          "accuracy": 0.2556237218813906,
-          "sensitivity": 0.1780821917808219,
-          "recall": 0.1780821917808219,
-          "specificity": 0.9215686274509803,
-          "false_alarm_rate": 0.0784313725490196,
-          "precision": 0.9512195121951219,
-          "f1": 0.3,
-          "roc_auc": 0.6632196257498433,
-          "pr_auc": 0.940737655038866,
-          "confusion_matrix": {
-            "tn": 47,
-            "fp": 4,
-            "fn": 360,
-            "tp": 78
-          }
-        }
-      },
-      "subj_c01": {
+      "subj_018": {
         "n_subjects": 1,
         "apnea_minutes_per_hour": 0.0,
         "flagged_minutes": 0,
@@ -418,7 +329,7 @@
           }
         }
       },
-      "subj_c03": {
+      "subj_020": {
         "n_subjects": 1,
         "apnea_minutes_per_hour": 0.0,
         "flagged_minutes": 0,
@@ -463,46 +374,46 @@
           }
         }
       },
-      "subj_c10": {
+      "subj_024": {
         "n_subjects": 1,
-        "apnea_minutes_per_hour": 16.22,
-        "flagged_minutes": 113,
+        "apnea_minutes_per_hour": 20.38,
+        "flagged_minutes": 142,
         "scorable_minutes": 418,
         "unscorable_minutes": 12,
         "total_minutes": 430,
         "coverage_pct": 97.21,
         "quality_filtered": {
           "n_windows": 418,
-          "accuracy": 0.7320574162679426,
+          "accuracy": 0.6626794258373205,
           "sensitivity": 1.0,
           "recall": 1.0,
-          "specificity": 0.7314148681055156,
-          "false_alarm_rate": 0.2685851318944844,
-          "precision": 0.008849557522123894,
-          "f1": 0.017543859649122806,
-          "roc_auc": 0.9928057553956835,
-          "pr_auc": 0.25,
+          "specificity": 0.6618705035971223,
+          "false_alarm_rate": 0.3381294964028777,
+          "precision": 0.007042253521126761,
+          "f1": 0.013986013986013986,
+          "roc_auc": 0.9640287769784173,
+          "pr_auc": 0.0625,
           "confusion_matrix": {
-            "tn": 305,
-            "fp": 112,
+            "tn": 276,
+            "fp": 141,
             "fn": 0,
             "tp": 1
           }
         },
         "all_minutes": {
           "n_windows": 430,
-          "accuracy": 0.7395348837209302,
+          "accuracy": 0.672093023255814,
           "sensitivity": 1.0,
           "recall": 1.0,
-          "specificity": 0.7389277389277389,
-          "false_alarm_rate": 0.26107226107226106,
-          "precision": 0.008849557522123894,
-          "f1": 0.017543859649122806,
-          "roc_auc": 0.993006993006993,
-          "pr_auc": 0.25,
+          "specificity": 0.6713286713286714,
+          "false_alarm_rate": 0.32867132867132864,
+          "precision": 0.007042253521126761,
+          "f1": 0.013986013986013986,
+          "roc_auc": 0.965034965034965,
+          "pr_auc": 0.0625,
           "confusion_matrix": {
-            "tn": 317,
-            "fp": 112,
+            "tn": 288,
+            "fp": 141,
             "fn": 0,
             "tp": 1
           }
@@ -513,228 +424,228 @@
   "test_coverage_pct": 97.91,
   "test_disaggregated": {
     "overall": {
-      "n_subjects": 8,
-      "apnea_minutes_per_hour": 22.88,
-      "flagged_minutes": 1465,
+      "n_subjects": 4,
+      "apnea_minutes_per_hour": 15.87,
+      "flagged_minutes": 1016,
       "scorable_minutes": 3841,
       "unscorable_minutes": 82,
       "total_minutes": 3923,
       "coverage_pct": 97.91,
       "quality_filtered": {
         "n_windows": 3841,
-        "accuracy": 0.5365790158812809,
-        "sensitivity": 0.35183443085606775,
-        "recall": 0.35183443085606775,
-        "specificity": 0.6072714182865371,
-        "false_alarm_rate": 0.3927285817134629,
-        "precision": 0.2552901023890785,
-        "f1": 0.2958860759493671,
-        "roc_auc": 0.4009103918911322,
-        "pr_auc": 0.24904741081699744,
+        "accuracy": 0.6191096068732101,
+        "sensitivity": 0.28974600188146754,
+        "recall": 0.28974600188146754,
+        "specificity": 0.7451403887688985,
+        "false_alarm_rate": 0.2548596112311015,
+        "precision": 0.3031496062992126,
+        "f1": 0.2962962962962963,
+        "roc_auc": 0.4226844166671746,
+        "pr_auc": 0.32412818920757736,
         "confusion_matrix": {
-          "tn": 1687,
-          "fp": 1091,
-          "fn": 689,
-          "tp": 374
+          "tn": 2070,
+          "fp": 708,
+          "fn": 755,
+          "tp": 308
         }
       },
       "all_minutes": {
         "n_windows": 3923,
-        "accuracy": 0.5332653581442773,
-        "sensitivity": 0.3384615384615385,
-        "recall": 0.3384615384615385,
-        "specificity": 0.609652235628105,
-        "false_alarm_rate": 0.39034776437189495,
-        "precision": 0.2537313432835821,
-        "f1": 0.29003489724699494,
-        "roc_auc": 0.40378369178101986,
-        "pr_auc": 0.2526298826446478,
+        "accuracy": 0.6158552128473107,
+        "sensitivity": 0.27873303167420815,
+        "recall": 0.27873303167420815,
+        "specificity": 0.7480482611781405,
+        "false_alarm_rate": 0.25195173882185945,
+        "precision": 0.3025540275049116,
+        "f1": 0.29015544041450775,
+        "roc_auc": 0.42214304294628263,
+        "pr_auc": 0.3241006463055527,
         "confusion_matrix": {
-          "tn": 1718,
-          "fp": 1100,
-          "fn": 731,
-          "tp": 374
+          "tn": 2108,
+          "fp": 710,
+          "fn": 797,
+          "tp": 308
         }
       }
     },
     "by_clinic": {
       "unassigned": {
-        "n_subjects": 8,
-        "apnea_minutes_per_hour": 22.88,
-        "flagged_minutes": 1465,
+        "n_subjects": 4,
+        "apnea_minutes_per_hour": 15.87,
+        "flagged_minutes": 1016,
         "scorable_minutes": 3841,
         "unscorable_minutes": 82,
         "total_minutes": 3923,
         "coverage_pct": 97.91,
         "quality_filtered": {
           "n_windows": 3841,
-          "accuracy": 0.5365790158812809,
-          "sensitivity": 0.35183443085606775,
-          "recall": 0.35183443085606775,
-          "specificity": 0.6072714182865371,
-          "false_alarm_rate": 0.3927285817134629,
-          "precision": 0.2552901023890785,
-          "f1": 0.2958860759493671,
-          "roc_auc": 0.4009103918911322,
-          "pr_auc": 0.24904741081699744,
+          "accuracy": 0.6191096068732101,
+          "sensitivity": 0.28974600188146754,
+          "recall": 0.28974600188146754,
+          "specificity": 0.7451403887688985,
+          "false_alarm_rate": 0.2548596112311015,
+          "precision": 0.3031496062992126,
+          "f1": 0.2962962962962963,
+          "roc_auc": 0.4226844166671746,
+          "pr_auc": 0.32412818920757736,
           "confusion_matrix": {
-            "tn": 1687,
-            "fp": 1091,
-            "fn": 689,
-            "tp": 374
+            "tn": 2070,
+            "fp": 708,
+            "fn": 755,
+            "tp": 308
           }
         },
         "all_minutes": {
           "n_windows": 3923,
-          "accuracy": 0.5332653581442773,
-          "sensitivity": 0.3384615384615385,
-          "recall": 0.3384615384615385,
-          "specificity": 0.609652235628105,
-          "false_alarm_rate": 0.39034776437189495,
-          "precision": 0.2537313432835821,
-          "f1": 0.29003489724699494,
-          "roc_auc": 0.40378369178101986,
-          "pr_auc": 0.2526298826446478,
+          "accuracy": 0.6158552128473107,
+          "sensitivity": 0.27873303167420815,
+          "recall": 0.27873303167420815,
+          "specificity": 0.7480482611781405,
+          "false_alarm_rate": 0.25195173882185945,
+          "precision": 0.3025540275049116,
+          "f1": 0.29015544041450775,
+          "roc_auc": 0.42214304294628263,
+          "pr_auc": 0.3241006463055527,
           "confusion_matrix": {
-            "tn": 1718,
-            "fp": 1100,
-            "fn": 731,
-            "tp": 374
+            "tn": 2108,
+            "fp": 710,
+            "fn": 797,
+            "tp": 308
           }
         }
       }
     },
     "by_record_group": {
       "group_a": {
-        "n_subjects": 4,
-        "apnea_minutes_per_hour": 13.71,
-        "flagged_minutes": 456,
+        "n_subjects": 2,
+        "apnea_minutes_per_hour": 13.56,
+        "flagged_minutes": 451,
         "scorable_minutes": 1996,
         "unscorable_minutes": 2,
         "total_minutes": 1998,
         "coverage_pct": 99.9,
         "quality_filtered": {
           "n_windows": 1996,
-          "accuracy": 0.5821643286573146,
-          "sensitivity": 0.2980769230769231,
-          "recall": 0.2980769230769231,
-          "specificity": 0.8330188679245283,
-          "false_alarm_rate": 0.1669811320754717,
-          "precision": 0.6118421052631579,
-          "f1": 0.40086206896551724,
-          "roc_auc": 0.48805031446540875,
-          "pr_auc": 0.48878502936128715,
+          "accuracy": 0.5816633266533067,
+          "sensitivity": 0.2948717948717949,
+          "recall": 0.2948717948717949,
+          "specificity": 0.8349056603773585,
+          "false_alarm_rate": 0.1650943396226415,
+          "precision": 0.6119733924611973,
+          "f1": 0.3979812545061283,
+          "roc_auc": 0.45802189163038215,
+          "pr_auc": 0.4771595674092373,
           "confusion_matrix": {
-            "tn": 883,
-            "fp": 177,
-            "fn": 657,
-            "tp": 279
+            "tn": 885,
+            "fp": 175,
+            "fn": 660,
+            "tp": 276
           }
         },
         "all_minutes": {
           "n_windows": 1998,
-          "accuracy": 0.5825825825825826,
-          "sensitivity": 0.2980769230769231,
-          "recall": 0.2980769230769231,
-          "specificity": 0.8333333333333334,
-          "false_alarm_rate": 0.16666666666666666,
-          "precision": 0.6118421052631579,
-          "f1": 0.40086206896551724,
-          "roc_auc": 0.4882800553704509,
-          "pr_auc": 0.4885309101530579,
+          "accuracy": 0.5820820820820821,
+          "sensitivity": 0.2948717948717949,
+          "recall": 0.2948717948717949,
+          "specificity": 0.835216572504708,
+          "false_alarm_rate": 0.1647834274952919,
+          "precision": 0.6119733924611973,
+          "f1": 0.3979812545061283,
+          "roc_auc": 0.45815426465143977,
+          "pr_auc": 0.47688903068960575,
           "confusion_matrix": {
-            "tn": 885,
-            "fp": 177,
-            "fn": 657,
-            "tp": 279
+            "tn": 887,
+            "fp": 175,
+            "fn": 660,
+            "tp": 276
           }
         }
       },
       "group_b": {
-        "n_subjects": 2,
-        "apnea_minutes_per_hour": 35.31,
-        "flagged_minutes": 529,
+        "n_subjects": 1,
+        "apnea_minutes_per_hour": 7.88,
+        "flagged_minutes": 118,
         "scorable_minutes": 899,
         "unscorable_minutes": 58,
         "total_minutes": 957,
         "coverage_pct": 93.94,
         "quality_filtered": {
           "n_windows": 899,
-          "accuracy": 0.4827586206896552,
-          "sensitivity": 0.7580645161290323,
-          "recall": 0.7580645161290323,
-          "specificity": 0.43870967741935485,
-          "false_alarm_rate": 0.5612903225806452,
-          "precision": 0.1776937618147448,
-          "f1": 0.2879019908116386,
-          "roc_auc": 0.6601040582726327,
-          "pr_auc": 0.19677549199592045,
+          "accuracy": 0.7997775305895439,
+          "sensitivity": 0.25,
+          "recall": 0.25,
+          "specificity": 0.8877419354838709,
+          "false_alarm_rate": 0.11225806451612903,
+          "precision": 0.2627118644067797,
+          "f1": 0.256198347107438,
+          "roc_auc": 0.7205931321540062,
+          "pr_auc": 0.254096777779903,
           "confusion_matrix": {
-            "tn": 340,
-            "fp": 435,
-            "fn": 30,
-            "tp": 94
+            "tn": 688,
+            "fp": 87,
+            "fn": 93,
+            "tp": 31
           }
         },
         "all_minutes": {
           "n_windows": 957,
-          "accuracy": 0.46812957157784746,
-          "sensitivity": 0.5662650602409639,
-          "recall": 0.5662650602409639,
-          "specificity": 0.4475347661188369,
-          "false_alarm_rate": 0.5524652338811631,
-          "precision": 0.17702448210922786,
-          "f1": 0.2697274031563845,
-          "roc_auc": 0.578800664097604,
-          "pr_auc": 0.20058038134015516,
+          "accuracy": 0.768025078369906,
+          "sensitivity": 0.18674698795180722,
+          "recall": 0.18674698795180722,
+          "specificity": 0.8900126422250316,
+          "false_alarm_rate": 0.10998735777496839,
+          "precision": 0.2627118644067797,
+          "f1": 0.21830985915492956,
+          "roc_auc": 0.6434207119248168,
+          "pr_auc": 0.24885206543950755,
           "confusion_matrix": {
-            "tn": 354,
-            "fp": 437,
-            "fn": 72,
-            "tp": 94
+            "tn": 704,
+            "fp": 87,
+            "fn": 135,
+            "tp": 31
           }
         }
       },
       "group_c": {
-        "n_subjects": 2,
-        "apnea_minutes_per_hour": 30.44,
-        "flagged_minutes": 480,
+        "n_subjects": 1,
+        "apnea_minutes_per_hour": 28.35,
+        "flagged_minutes": 447,
         "scorable_minutes": 946,
         "unscorable_minutes": 22,
         "total_minutes": 968,
         "coverage_pct": 97.73,
         "quality_filtered": {
           "n_windows": 946,
-          "accuracy": 0.4915433403805497,
+          "accuracy": 0.5264270613107822,
           "sensitivity": 0.3333333333333333,
           "recall": 0.3333333333333333,
-          "specificity": 0.49204665959703076,
-          "false_alarm_rate": 0.5079533404029692,
-          "precision": 0.0020833333333333333,
-          "f1": 0.004140786749482402,
-          "roc_auc": 0.3934252386002121,
-          "pr_auc": 0.004169360267672946,
+          "specificity": 0.5270413573700954,
+          "false_alarm_rate": 0.47295864262990456,
+          "precision": 0.0022371364653243847,
+          "f1": 0.0044444444444444444,
+          "roc_auc": 0.3071756804524567,
+          "pr_auc": 0.003118702256633291,
           "confusion_matrix": {
-            "tn": 464,
-            "fp": 479,
+            "tn": 497,
+            "fp": 446,
             "fn": 2,
             "tp": 1
           }
         },
         "all_minutes": {
           "n_windows": 968,
-          "accuracy": 0.49586776859504134,
+          "accuracy": 0.5351239669421488,
           "sensitivity": 0.3333333333333333,
           "recall": 0.3333333333333333,
-          "specificity": 0.49637305699481865,
-          "false_alarm_rate": 0.5036269430051813,
-          "precision": 0.002053388090349076,
-          "f1": 0.004081632653061225,
-          "roc_auc": 0.3937823834196891,
-          "pr_auc": 0.004105818875639848,
+          "specificity": 0.5357512953367876,
+          "false_alarm_rate": 0.46424870466321244,
+          "precision": 0.0022271714922048997,
+          "f1": 0.004424778761061947,
+          "roc_auc": 0.30949913644214155,
+          "pr_auc": 0.003068180406077237,
           "confusion_matrix": {
-            "tn": 479,
-            "fp": 486,
+            "tn": 517,
+            "fp": 448,
             "fn": 2,
             "tp": 1
           }
@@ -742,7 +653,7 @@
       }
     },
     "by_subject": {
-      "subj_a03": {
+      "subj_003": {
         "n_subjects": 1,
         "apnea_minutes_per_hour": 0.0,
         "flagged_minutes": 0,
@@ -759,8 +670,8 @@
           "false_alarm_rate": 0.0,
           "precision": null,
           "f1": 0.0,
-          "roc_auc": 0.7322752271640364,
-          "pr_auc": 0.6417823237970856,
+          "roc_auc": 0.790949306551889,
+          "pr_auc": 0.7472159291826166,
           "confusion_matrix": {
             "tn": 272,
             "fp": 0,
@@ -777,8 +688,8 @@
           "false_alarm_rate": 0.0,
           "precision": null,
           "f1": 0.0,
-          "roc_auc": 0.7295929003246077,
-          "pr_auc": 0.6340971563960129,
+          "roc_auc": 0.7880520563447393,
+          "pr_auc": 0.7357496860098882,
           "confusion_matrix": {
             "tn": 273,
             "fp": 0,
@@ -787,316 +698,722 @@
           }
         }
       },
-      "subj_a05": {
+      "subj_005": {
         "n_subjects": 1,
-        "apnea_minutes_per_hour": 60.0,
-        "flagged_minutes": 453,
-        "scorable_minutes": 453,
-        "unscorable_minutes": 0,
-        "total_minutes": 453,
-        "coverage_pct": 100.0,
-        "quality_filtered": {
-          "n_windows": 453,
-          "accuracy": 0.609271523178808,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.0,
-          "false_alarm_rate": 1.0,
-          "precision": 0.609271523178808,
-          "f1": 0.757201646090535,
-          "roc_auc": 0.46794399410464266,
-          "pr_auc": 0.5798905503234142,
-          "confusion_matrix": {
-            "tn": 0,
-            "fp": 177,
-            "fn": 0,
-            "tp": 276
-          }
-        },
-        "all_minutes": {
-          "n_windows": 453,
-          "accuracy": 0.609271523178808,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.0,
-          "false_alarm_rate": 1.0,
-          "precision": 0.609271523178808,
-          "f1": 0.757201646090535,
-          "roc_auc": 0.46794399410464266,
-          "pr_auc": 0.5798905503234142,
-          "confusion_matrix": {
-            "tn": 0,
-            "fp": 177,
-            "fn": 0,
-            "tp": 276
-          }
-        }
-      },
-      "subj_a10": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 0.35,
-        "flagged_minutes": 3,
-        "scorable_minutes": 516,
-        "unscorable_minutes": 0,
-        "total_minutes": 516,
-        "coverage_pct": 100.0,
-        "quality_filtered": {
-          "n_windows": 516,
-          "accuracy": 0.813953488372093,
-          "sensitivity": 0.030303030303030304,
-          "recall": 0.030303030303030304,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": 1.0,
-          "f1": 0.058823529411764705,
-          "roc_auc": 0.4165394956761863,
-          "pr_auc": 0.21925513552561723,
-          "confusion_matrix": {
-            "tn": 417,
-            "fp": 0,
-            "fn": 96,
-            "tp": 3
-          }
-        },
-        "all_minutes": {
-          "n_windows": 516,
-          "accuracy": 0.813953488372093,
-          "sensitivity": 0.030303030303030304,
-          "recall": 0.030303030303030304,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": 1.0,
-          "f1": 0.058823529411764705,
-          "roc_auc": 0.4165394956761863,
-          "pr_auc": 0.21925513552561723,
-          "confusion_matrix": {
-            "tn": 417,
-            "fp": 0,
-            "fn": 96,
-            "tp": 3
-          }
-        }
-      },
-      "subj_a20": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 0.0,
-        "flagged_minutes": 0,
-        "scorable_minutes": 509,
+        "apnea_minutes_per_hour": 18.31,
+        "flagged_minutes": 451,
+        "scorable_minutes": 1478,
         "unscorable_minutes": 1,
-        "total_minutes": 510,
-        "coverage_pct": 99.8,
+        "total_minutes": 1479,
+        "coverage_pct": 99.93,
         "quality_filtered": {
-          "n_windows": 509,
-          "accuracy": 0.381139489194499,
-          "sensitivity": 0.0,
-          "recall": 0.0,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": null,
-          "f1": 0.0,
-          "roc_auc": 0.6428571428571429,
-          "pr_auc": 0.6784094302808157,
+          "n_windows": 1478,
+          "accuracy": 0.6014884979702301,
+          "sensitivity": 0.4,
+          "recall": 0.4,
+          "specificity": 0.7779187817258884,
+          "false_alarm_rate": 0.22208121827411167,
+          "precision": 0.6119733924611973,
+          "f1": 0.48378615249780893,
+          "roc_auc": 0.4653093504009417,
+          "pr_auc": 0.4870557229538121,
           "confusion_matrix": {
-            "tn": 194,
-            "fp": 0,
-            "fn": 315,
-            "tp": 0
+            "tn": 613,
+            "fp": 175,
+            "fn": 414,
+            "tp": 276
           }
         },
         "all_minutes": {
-          "n_windows": 510,
-          "accuracy": 0.38235294117647056,
-          "sensitivity": 0.0,
-          "recall": 0.0,
-          "specificity": 1.0,
-          "false_alarm_rate": 0.0,
-          "precision": null,
-          "f1": 0.0,
-          "roc_auc": 0.6429304029304028,
-          "pr_auc": 0.6777645284768029,
+          "n_windows": 1479,
+          "accuracy": 0.6017579445571332,
+          "sensitivity": 0.4,
+          "recall": 0.4,
+          "specificity": 0.7782002534854245,
+          "false_alarm_rate": 0.2217997465145754,
+          "precision": 0.6119733924611973,
+          "f1": 0.48378615249780893,
+          "roc_auc": 0.4654084237982403,
+          "pr_auc": 0.4868976482361208,
           "confusion_matrix": {
-            "tn": 195,
-            "fp": 0,
-            "fn": 315,
-            "tp": 0
+            "tn": 614,
+            "fp": 175,
+            "fn": 414,
+            "tp": 276
           }
         }
       },
-      "subj_b02": {
+      "subj_015": {
         "n_subjects": 1,
-        "apnea_minutes_per_hour": 60.0,
-        "flagged_minutes": 517,
-        "scorable_minutes": 517,
-        "unscorable_minutes": 0,
-        "total_minutes": 517,
-        "coverage_pct": 100.0,
-        "quality_filtered": {
-          "n_windows": 517,
-          "accuracy": 0.17988394584139264,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.0,
-          "false_alarm_rate": 1.0,
-          "precision": 0.17988394584139264,
-          "f1": 0.30491803278688523,
-          "roc_auc": 0.586579427875837,
-          "pr_auc": 0.2050872549550472,
-          "confusion_matrix": {
-            "tn": 0,
-            "fp": 424,
-            "fn": 0,
-            "tp": 93
-          }
-        },
-        "all_minutes": {
-          "n_windows": 517,
-          "accuracy": 0.17988394584139264,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.0,
-          "false_alarm_rate": 1.0,
-          "precision": 0.17988394584139264,
-          "f1": 0.30491803278688523,
-          "roc_auc": 0.586579427875837,
-          "pr_auc": 0.2050872549550472,
-          "confusion_matrix": {
-            "tn": 0,
-            "fp": 424,
-            "fn": 0,
-            "tp": 93
-          }
-        }
-      },
-      "subj_b03": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 1.88,
-        "flagged_minutes": 12,
-        "scorable_minutes": 382,
+        "apnea_minutes_per_hour": 7.88,
+        "flagged_minutes": 118,
+        "scorable_minutes": 899,
         "unscorable_minutes": 58,
-        "total_minutes": 440,
-        "coverage_pct": 86.82,
+        "total_minutes": 957,
+        "coverage_pct": 93.94,
         "quality_filtered": {
+          "n_windows": 899,
+          "accuracy": 0.7997775305895439,
+          "sensitivity": 0.25,
+          "recall": 0.25,
+          "specificity": 0.8877419354838709,
+          "false_alarm_rate": 0.11225806451612903,
+          "precision": 0.2627118644067797,
+          "f1": 0.256198347107438,
+          "roc_auc": 0.7205931321540062,
+          "pr_auc": 0.254096777779903,
+          "confusion_matrix": {
+            "tn": 688,
+            "fp": 87,
+            "fn": 93,
+            "tp": 31
+          }
+        },
+        "all_minutes": {
+          "n_windows": 957,
+          "accuracy": 0.768025078369906,
+          "sensitivity": 0.18674698795180722,
+          "recall": 0.18674698795180722,
+          "specificity": 0.8900126422250316,
+          "false_alarm_rate": 0.10998735777496839,
+          "precision": 0.2627118644067797,
+          "f1": 0.21830985915492956,
+          "roc_auc": 0.6434207119248168,
+          "pr_auc": 0.24885206543950755,
+          "confusion_matrix": {
+            "tn": 704,
+            "fp": 87,
+            "fn": 135,
+            "tp": 31
+          }
+        }
+      },
+      "subj_019": {
+        "n_subjects": 1,
+        "apnea_minutes_per_hour": 28.35,
+        "flagged_minutes": 447,
+        "scorable_minutes": 946,
+        "unscorable_minutes": 22,
+        "total_minutes": 968,
+        "coverage_pct": 97.73,
+        "quality_filtered": {
+          "n_windows": 946,
+          "accuracy": 0.5264270613107822,
+          "sensitivity": 0.3333333333333333,
+          "recall": 0.3333333333333333,
+          "specificity": 0.5270413573700954,
+          "false_alarm_rate": 0.47295864262990456,
+          "precision": 0.0022371364653243847,
+          "f1": 0.0044444444444444444,
+          "roc_auc": 0.3071756804524567,
+          "pr_auc": 0.003118702256633291,
+          "confusion_matrix": {
+            "tn": 497,
+            "fp": 446,
+            "fn": 2,
+            "tp": 1
+          }
+        },
+        "all_minutes": {
+          "n_windows": 968,
+          "accuracy": 0.5351239669421488,
+          "sensitivity": 0.3333333333333333,
+          "recall": 0.3333333333333333,
+          "specificity": 0.5357512953367876,
+          "false_alarm_rate": 0.46424870466321244,
+          "precision": 0.0022271714922048997,
+          "f1": 0.004424778761061947,
+          "roc_auc": 0.30949913644214155,
+          "pr_auc": 0.003068180406077237,
+          "confusion_matrix": {
+            "tn": 517,
+            "fp": 448,
+            "fn": 2,
+            "tp": 1
+          }
+        }
+      }
+    }
+  },
+  "test_per_recording_rates": {
+    "a03": {
+      "record_group": "group_a",
+      "coverage_pct": 99.81,
+      "apnea_minutes_total": 246,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 47.49,
+      "predicted_apnea_minutes_per_hour": 0.0,
+      "true_apnea_minutes_per_hour_filtered": 28.49,
+      "true_apnea_minutes_per_hour_all": 28.44,
+      "quality_filtered": {
+        "n_windows": 518,
+        "accuracy": 0.525096525096525,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.790949306551889,
+        "pr_auc": 0.7472159291826166,
+        "confusion_matrix": {
+          "tn": 272,
+          "fp": 0,
+          "fn": 246,
+          "tp": 0
+        }
+      },
+      "all_minutes": {
+        "n_windows": 519,
+        "accuracy": 0.5260115606936416,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.7880520563447393,
+        "pr_auc": 0.7357496860098882,
+        "confusion_matrix": {
+          "tn": 273,
+          "fp": 0,
+          "fn": 246,
+          "tp": 0
+        }
+      }
+    },
+    "a05": {
+      "record_group": "group_a",
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 276,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 60.93,
+      "predicted_apnea_minutes_per_hour": 59.74,
+      "true_apnea_minutes_per_hour_filtered": 36.56,
+      "true_apnea_minutes_per_hour_all": 36.56,
+      "quality_filtered": {
+        "n_windows": 453,
+        "accuracy": 0.6136865342163356,
+        "sensitivity": 1.0,
+        "recall": 1.0,
+        "specificity": 0.011299435028248588,
+        "false_alarm_rate": 0.9887005649717514,
+        "precision": 0.6119733924611973,
+        "f1": 0.7592847317744154,
+        "roc_auc": 0.4676574142307377,
+        "pr_auc": 0.5704943855846953,
+        "confusion_matrix": {
+          "tn": 2,
+          "fp": 175,
+          "fn": 0,
+          "tp": 276
+        }
+      },
+      "all_minutes": {
+        "n_windows": 453,
+        "accuracy": 0.6136865342163356,
+        "sensitivity": 1.0,
+        "recall": 1.0,
+        "specificity": 0.011299435028248588,
+        "false_alarm_rate": 0.9887005649717514,
+        "precision": 0.6119733924611973,
+        "f1": 0.7592847317744154,
+        "roc_auc": 0.4676574142307377,
+        "pr_auc": 0.5704943855846953,
+        "confusion_matrix": {
+          "tn": 2,
+          "fp": 175,
+          "fn": 0,
+          "tp": 276
+        }
+      }
+    },
+    "a10": {
+      "record_group": "group_a",
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 99,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 19.19,
+      "predicted_apnea_minutes_per_hour": 0.0,
+      "true_apnea_minutes_per_hour_filtered": 11.51,
+      "true_apnea_minutes_per_hour_all": 11.51,
+      "quality_filtered": {
+        "n_windows": 516,
+        "accuracy": 0.8081395348837209,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.4034348278952596,
+        "pr_auc": 0.20486991794496093,
+        "confusion_matrix": {
+          "tn": 417,
+          "fp": 0,
+          "fn": 99,
+          "tp": 0
+        }
+      },
+      "all_minutes": {
+        "n_windows": 516,
+        "accuracy": 0.8081395348837209,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.4034348278952596,
+        "pr_auc": 0.20486991794496093,
+        "confusion_matrix": {
+          "tn": 417,
+          "fp": 0,
+          "fn": 99,
+          "tp": 0
+        }
+      }
+    },
+    "a20": {
+      "record_group": "group_a",
+      "coverage_pct": 99.8,
+      "apnea_minutes_total": 315,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 61.89,
+      "predicted_apnea_minutes_per_hour": 0.0,
+      "true_apnea_minutes_per_hour_filtered": 37.13,
+      "true_apnea_minutes_per_hour_all": 37.06,
+      "quality_filtered": {
+        "n_windows": 509,
+        "accuracy": 0.381139489194499,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.41975126820487646,
+        "pr_auc": 0.5419546715213555,
+        "confusion_matrix": {
+          "tn": 194,
+          "fp": 0,
+          "fn": 315,
+          "tp": 0
+        }
+      },
+      "all_minutes": {
+        "n_windows": 510,
+        "accuracy": 0.38235294117647056,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 1.0,
+        "false_alarm_rate": 0.0,
+        "precision": null,
+        "f1": 0.0,
+        "roc_auc": 0.4175986975986976,
+        "pr_auc": 0.5393321822535938,
+        "confusion_matrix": {
+          "tn": 195,
+          "fp": 0,
+          "fn": 315,
+          "tp": 0
+        }
+      }
+    },
+    "b02": {
+      "record_group": "group_b",
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 93,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 17.99,
+      "predicted_apnea_minutes_per_hour": 13.35,
+      "true_apnea_minutes_per_hour_filtered": 10.79,
+      "true_apnea_minutes_per_hour_all": 10.79,
+      "quality_filtered": {
+        "n_windows": 517,
+        "accuracy": 0.7176015473887815,
+        "sensitivity": 0.3333333333333333,
+        "recall": 0.3333333333333333,
+        "specificity": 0.8018867924528302,
+        "false_alarm_rate": 0.19811320754716982,
+        "precision": 0.26956521739130435,
+        "f1": 0.2980769230769231,
+        "roc_auc": 0.697149523229864,
+        "pr_auc": 0.27796133187608346,
+        "confusion_matrix": {
+          "tn": 340,
+          "fp": 84,
+          "fn": 62,
+          "tp": 31
+        }
+      },
+      "all_minutes": {
+        "n_windows": 517,
+        "accuracy": 0.7176015473887815,
+        "sensitivity": 0.3333333333333333,
+        "recall": 0.3333333333333333,
+        "specificity": 0.8018867924528302,
+        "false_alarm_rate": 0.19811320754716982,
+        "precision": 0.26956521739130435,
+        "f1": 0.2980769230769231,
+        "roc_auc": 0.697149523229864,
+        "pr_auc": 0.27796133187608346,
+        "confusion_matrix": {
+          "tn": 340,
+          "fp": 84,
+          "fn": 62,
+          "tp": 31
+        }
+      }
+    },
+    "b03": {
+      "record_group": "group_b",
+      "coverage_pct": 86.82,
+      "apnea_minutes_total": 73,
+      "rejected_apnea_minutes": 42,
+      "apnea_pct_accepted": 8.12,
+      "predicted_apnea_minutes_per_hour": 0.47,
+      "true_apnea_minutes_per_hour_filtered": 4.87,
+      "true_apnea_minutes_per_hour_all": 9.95,
+      "quality_filtered": {
+        "n_windows": 382,
+        "accuracy": 0.9109947643979057,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 0.9914529914529915,
+        "false_alarm_rate": 0.008547008547008548,
+        "precision": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.8239132432680819,
+        "pr_auc": 0.26092728452479735,
+        "confusion_matrix": {
+          "tn": 348,
+          "fp": 3,
+          "fn": 31,
+          "tp": 0
+        }
+      },
+      "all_minutes": {
+        "n_windows": 440,
+        "accuracy": 0.8272727272727273,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 0.9918256130790191,
+        "false_alarm_rate": 0.008174386920980926,
+        "precision": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.8456944496286065,
+        "pr_auc": 0.4298236993440175,
+        "confusion_matrix": {
+          "tn": 364,
+          "fp": 3,
+          "fn": 73,
+          "tp": 0
+        }
+      }
+    },
+    "c02": {
+      "record_group": "group_c",
+      "coverage_pct": 97.41,
+      "apnea_minutes_total": 1,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.2,
+      "predicted_apnea_minutes_per_hour": 54.84,
+      "true_apnea_minutes_per_hour_filtered": 0.12,
+      "true_apnea_minutes_per_hour_all": 0.12,
+      "quality_filtered": {
+        "n_windows": 488,
+        "accuracy": 0.08811475409836066,
+        "sensitivity": 1.0,
+        "recall": 1.0,
+        "specificity": 0.08624229979466119,
+        "false_alarm_rate": 0.9137577002053389,
+        "precision": 0.002242152466367713,
+        "f1": 0.0044742729306487695,
+        "roc_auc": 0.4086242299794661,
+        "pr_auc": 0.0034602076124567475,
+        "confusion_matrix": {
+          "tn": 42,
+          "fp": 445,
+          "fn": 0,
+          "tp": 1
+        }
+      },
+      "all_minutes": {
+        "n_windows": 501,
+        "accuracy": 0.11177644710578842,
+        "sensitivity": 1.0,
+        "recall": 1.0,
+        "specificity": 0.11,
+        "false_alarm_rate": 0.89,
+        "precision": 0.002242152466367713,
+        "f1": 0.0044742729306487695,
+        "roc_auc": 0.42400000000000004,
+        "pr_auc": 0.0034602076124567475,
+        "confusion_matrix": {
+          "tn": 55,
+          "fp": 445,
+          "fn": 0,
+          "tp": 1
+        }
+      }
+    },
+    "c09": {
+      "record_group": "group_c",
+      "coverage_pct": 98.07,
+      "apnea_minutes_total": 2,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.44,
+      "predicted_apnea_minutes_per_hour": 0.13,
+      "true_apnea_minutes_per_hour_filtered": 0.26,
+      "true_apnea_minutes_per_hour_all": 0.26,
+      "quality_filtered": {
+        "n_windows": 458,
+        "accuracy": 0.9934497816593887,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 0.9978070175438597,
+        "false_alarm_rate": 0.0021929824561403508,
+        "precision": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.23135964912280704,
+        "pr_auc": 0.004190726159230097,
+        "confusion_matrix": {
+          "tn": 455,
+          "fp": 1,
+          "fn": 2,
+          "tp": 0
+        }
+      },
+      "all_minutes": {
+        "n_windows": 467,
+        "accuracy": 0.9892933618843683,
+        "sensitivity": 0.0,
+        "recall": 0.0,
+        "specificity": 0.9935483870967742,
+        "false_alarm_rate": 0.0064516129032258064,
+        "precision": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.23333333333333334,
+        "pr_auc": 0.004116059379217274,
+        "confusion_matrix": {
+          "tn": 462,
+          "fp": 3,
+          "fn": 2,
+          "tp": 0
+        }
+      }
+    }
+  },
+  "test_record_prevalence_oracle": {
+    "name": "record_prevalence_oracle",
+    "uses_ecg": false,
+    "pooled_roc_auc": 0.8327,
+    "pooled_pr_auc": 0.5648,
+    "within_recording_roc_auc": 0.5,
+    "within_recording_pr_auc": 0.2703,
+    "n_recordings_both_classes": 8
+  },
+  "test_within_record_topk": {
+    "rule": "top_20_pct_per_recording",
+    "overall": {
+      "n_windows": 3841,
+      "accuracy": 0.6500911221036189,
+      "sensitivity": 0.2295390404515522,
+      "recall": 0.2295390404515522,
+      "specificity": 0.8110151187904968,
+      "false_alarm_rate": 0.18898488120950324,
+      "precision": 0.31729518855656696,
+      "f1": 0.2663755458515284,
+      "roc_auc": 0.5202770796210245,
+      "pr_auc": 0.286057355589276,
+      "confusion_matrix": {
+        "tn": 2253,
+        "fp": 525,
+        "fn": 819,
+        "tp": 244
+      }
+    },
+    "by_recording": {
+      "a03": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.0976,
+        "flagged_minutes": 104,
+        "metrics": {
+          "n_windows": 518,
+          "accuracy": 0.6640926640926641,
+          "sensitivity": 0.35772357723577236,
+          "recall": 0.35772357723577236,
+          "specificity": 0.9411764705882353,
+          "false_alarm_rate": 0.058823529411764705,
+          "precision": 0.8461538461538461,
+          "f1": 0.5028571428571429,
+          "roc_auc": 0.6494500239120038,
+          "pr_auc": 0.6077084857572663,
+          "confusion_matrix": {
+            "tn": 256,
+            "fp": 16,
+            "fn": 158,
+            "tp": 88
+          }
+        }
+      },
+      "a05": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.7459,
+        "flagged_minutes": 91,
+        "metrics": {
+          "n_windows": 453,
+          "accuracy": 0.3973509933774834,
+          "sensitivity": 0.17028985507246377,
+          "recall": 0.17028985507246377,
+          "specificity": 0.751412429378531,
+          "false_alarm_rate": 0.24858757062146894,
+          "precision": 0.5164835164835165,
+          "f1": 0.2561307901907357,
+          "roc_auc": 0.46085114222549745,
+          "pr_auc": 0.593470666966204,
+          "confusion_matrix": {
+            "tn": 133,
+            "fp": 44,
+            "fn": 229,
+            "tp": 47
+          }
+        }
+      },
+      "a10": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.3824,
+        "flagged_minutes": 103,
+        "metrics": {
+          "n_windows": 516,
+          "accuracy": 0.6666666666666666,
+          "sensitivity": 0.15151515151515152,
+          "recall": 0.15151515151515152,
+          "specificity": 0.7889688249400479,
+          "false_alarm_rate": 0.21103117505995203,
+          "precision": 0.14563106796116504,
+          "f1": 0.1485148514851485,
+          "roc_auc": 0.47024198822759977,
+          "pr_auc": 0.18485601100186785,
+          "confusion_matrix": {
+            "tn": 329,
+            "fp": 88,
+            "fn": 84,
+            "tp": 15
+          }
+        }
+      },
+      "a20": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.0645,
+        "flagged_minutes": 102,
+        "metrics": {
+          "n_windows": 509,
+          "accuracy": 0.3654223968565815,
+          "sensitivity": 0.1492063492063492,
+          "recall": 0.1492063492063492,
+          "specificity": 0.7164948453608248,
+          "false_alarm_rate": 0.28350515463917525,
+          "precision": 0.46078431372549017,
+          "f1": 0.22541966426858512,
+          "roc_auc": 0.43285059728358694,
+          "pr_auc": 0.5952745385427692,
+          "confusion_matrix": {
+            "tn": 139,
+            "fp": 55,
+            "fn": 268,
+            "tp": 47
+          }
+        }
+      },
+      "b02": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.5291,
+        "flagged_minutes": 103,
+        "metrics": {
+          "n_windows": 517,
+          "accuracy": 0.7214700193423598,
+          "sensitivity": 0.27956989247311825,
+          "recall": 0.27956989247311825,
+          "specificity": 0.8183962264150944,
+          "false_alarm_rate": 0.18160377358490565,
+          "precision": 0.2524271844660194,
+          "f1": 0.2653061224489796,
+          "roc_auc": 0.5489830594441063,
+          "pr_auc": 0.20016485126333133,
+          "confusion_matrix": {
+            "tn": 347,
+            "fp": 77,
+            "fn": 67,
+            "tp": 26
+          }
+        }
+      },
+      "b03": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.2454,
+        "flagged_minutes": 76,
+        "metrics": {
           "n_windows": 382,
-          "accuracy": 0.8926701570680629,
-          "sensitivity": 0.03225806451612903,
-          "recall": 0.03225806451612903,
-          "specificity": 0.9686609686609686,
-          "false_alarm_rate": 0.03133903133903134,
-          "precision": 0.08333333333333333,
-          "f1": 0.046511627906976744,
-          "roc_auc": 0.7043470269276721,
-          "pr_auc": 0.13593809219454397,
+          "accuracy": 0.8298429319371727,
+          "sensitivity": 0.6774193548387096,
+          "recall": 0.6774193548387096,
+          "specificity": 0.8433048433048433,
+          "false_alarm_rate": 0.15669515669515668,
+          "precision": 0.27631578947368424,
+          "f1": 0.3925233644859813,
+          "roc_auc": 0.7603620990717764,
+          "pr_auc": 0.2133596743082161,
           "confusion_matrix": {
-            "tn": 340,
-            "fp": 11,
-            "fn": 30,
-            "tp": 1
-          }
-        },
-        "all_minutes": {
-          "n_windows": 440,
-          "accuracy": 0.8068181818181818,
-          "sensitivity": 0.0136986301369863,
-          "recall": 0.0136986301369863,
-          "specificity": 0.9645776566757494,
-          "false_alarm_rate": 0.035422343324250684,
-          "precision": 0.07142857142857142,
-          "f1": 0.022988505747126436,
-          "roc_auc": 0.6994886342428427,
-          "pr_auc": 0.23764351983660992,
-          "confusion_matrix": {
-            "tn": 354,
-            "fp": 13,
-            "fn": 72,
-            "tp": 1
+            "tn": 296,
+            "fp": 55,
+            "fn": 10,
+            "tp": 21
           }
         }
       },
-      "subj_c02": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 58.89,
-        "flagged_minutes": 479,
-        "scorable_minutes": 488,
-        "unscorable_minutes": 13,
-        "total_minutes": 501,
-        "coverage_pct": 97.41,
-        "quality_filtered": {
+      "c02": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.5944,
+        "flagged_minutes": 98,
+        "metrics": {
           "n_windows": 488,
-          "accuracy": 0.020491803278688523,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.018480492813141684,
-          "false_alarm_rate": 0.9815195071868583,
-          "precision": 0.0020876826722338203,
-          "f1": 0.004166666666666667,
-          "roc_auc": 0.6652977412731006,
-          "pr_auc": 0.006097560975609756,
-          "confusion_matrix": {
-            "tn": 9,
-            "fp": 478,
-            "fn": 0,
-            "tp": 1
-          }
-        },
-        "all_minutes": {
-          "n_windows": 501,
-          "accuracy": 0.03592814371257485,
-          "sensitivity": 1.0,
-          "recall": 1.0,
-          "specificity": 0.034,
-          "false_alarm_rate": 0.966,
-          "precision": 0.002066115702479339,
-          "f1": 0.004123711340206186,
-          "roc_auc": 0.6739999999999999,
-          "pr_auc": 0.006097560975609756,
-          "confusion_matrix": {
-            "tn": 17,
-            "fp": 483,
-            "fn": 0,
-            "tp": 1
-          }
-        }
-      },
-      "subj_c09": {
-        "n_subjects": 1,
-        "apnea_minutes_per_hour": 0.13,
-        "flagged_minutes": 1,
-        "scorable_minutes": 458,
-        "unscorable_minutes": 9,
-        "total_minutes": 467,
-        "coverage_pct": 98.07,
-        "quality_filtered": {
-          "n_windows": 458,
-          "accuracy": 0.9934497816593887,
+          "accuracy": 0.7971311475409836,
           "sensitivity": 0.0,
           "recall": 0.0,
-          "specificity": 0.9978070175438597,
-          "false_alarm_rate": 0.0021929824561403508,
+          "specificity": 0.7987679671457906,
+          "false_alarm_rate": 0.20123203285420946,
           "precision": 0.0,
           "f1": 0.0,
-          "roc_auc": 0.35964912280701755,
-          "pr_auc": 0.005748755748755749,
+          "roc_auc": 0.3993839835728953,
+          "pr_auc": 0.0020491803278688526,
           "confusion_matrix": {
-            "tn": 455,
-            "fp": 1,
-            "fn": 2,
+            "tn": 389,
+            "fp": 98,
+            "fn": 1,
             "tp": 0
           }
-        },
-        "all_minutes": {
-          "n_windows": 467,
-          "accuracy": 0.9892933618843683,
+        }
+      },
+      "c09": {
+        "top_k_pct": 20.0,
+        "record_cutoff": 0.3691,
+        "flagged_minutes": 92,
+        "metrics": {
+          "n_windows": 458,
+          "accuracy": 0.7947598253275109,
           "sensitivity": 0.0,
           "recall": 0.0,
-          "specificity": 0.9935483870967742,
-          "false_alarm_rate": 0.0064516129032258064,
+          "specificity": 0.7982456140350878,
+          "false_alarm_rate": 0.20175438596491227,
           "precision": 0.0,
           "f1": 0.0,
-          "roc_auc": 0.356989247311828,
-          "pr_auc": 0.0055858838971421755,
+          "roc_auc": 0.3991228070175439,
+          "pr_auc": 0.004366812227074236,
           "confusion_matrix": {
-            "tn": 462,
-            "fp": 3,
+            "tn": 364,
+            "fp": 92,
             "fn": 2,
             "tp": 0
           }
@@ -1125,6 +1442,13 @@
           "fn": 1292,
           "tp": 463
         }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.6594,
+        "pr_auc_mean": 0.9398
       }
     },
     {
@@ -1147,6 +1471,13 @@
           "fn": 1159,
           "tp": 596
         }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.6302,
+        "pr_auc_mean": 0.9338
       }
     },
     {
@@ -1169,6 +1500,13 @@
           "fn": 286,
           "tp": 1469
         }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.6372,
+        "pr_auc_mean": 0.9345
       }
     },
     {
@@ -1191,6 +1529,13 @@
           "fn": 1206,
           "tp": 549
         }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.6376,
+        "pr_auc_mean": 0.934
       }
     },
     {
@@ -1213,6 +1558,13 @@
           "fn": 166,
           "tp": 1589
         }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.6262,
+        "pr_auc_mean": 0.9309
       }
     },
     {
@@ -1235,50 +1587,13 @@
           "fn": 576,
           "tp": 1179
         }
-      }
-    },
-    {
-      "epoch": 7,
-      "train_loss": 0.5416937098939696,
-      "val": {
-        "n_windows": 3327,
-        "accuracy": 0.7033363390441839,
-        "sensitivity": 0.7527065527065527,
-        "recall": 0.7527065527065527,
-        "specificity": 0.6482188295165394,
-        "false_alarm_rate": 0.3517811704834606,
-        "precision": 0.7049092849519744,
-        "f1": 0.7280242491044365,
-        "roc_auc": 0.8126784251466184,
-        "pr_auc": 0.8049472225434569,
-        "confusion_matrix": {
-          "tn": 1019,
-          "fp": 553,
-          "fn": 434,
-          "tp": 1321
-        }
-      }
-    },
-    {
-      "epoch": 8,
-      "train_loss": 0.5367866549883406,
-      "val": {
-        "n_windows": 3327,
-        "accuracy": 0.6155695822061917,
-        "sensitivity": 0.50997150997151,
-        "recall": 0.50997150997151,
-        "specificity": 0.7334605597964376,
-        "false_alarm_rate": 0.26653944020356235,
-        "precision": 0.6811263318112634,
-        "f1": 0.5832518735744542,
-        "roc_auc": 0.7858945361489891,
-        "pr_auc": 0.7868850447496122,
-        "confusion_matrix": {
-          "tn": 1153,
-          "fp": 419,
-          "fn": 860,
-          "tp": 895
-        }
+      },
+      "val_within_recording": {
+        "n_recordings_both_classes": 4,
+        "min_apnea_minutes": 30,
+        "used_fallback_all_both_classes": false,
+        "roc_auc_mean": 0.5968,
+        "pr_auc_mean": 0.9206
       }
     }
   ]

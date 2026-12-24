@@ -1,11 +1,13 @@
 {
-  "model": "cnn",
+  "model": "bilstm",
   "strategy": "centralized",
   "rounds": 3,
   "local_epochs": 1,
   "batch_size": 16,
   "learning_rate": 0.001,
-  "pos_weight": 1.6551436185836792,
+  "pos_weight_per_client": {
+    "centralized": 1.6551436185836792
+  },
   "mu": 0.0,
   "use_dp": false,
   "secure_mode": false,
