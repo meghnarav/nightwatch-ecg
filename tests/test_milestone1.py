@@ -1,0 +1,91 @@
+"""Milestone 1 pytest checks: zero leakage, threshold tuning, train-only gate."""
+
+import json
+
+import numpy as np
+import pytest
+
+from backend.src.evaluate import tune_threshold
+from backend.src.run_milestone1 import (
+    _make_synthetic_dataset,
+    apply_quality_gate,
+    assert_zero_leakage,
+    build_subject_map,
+    create_clinic_splits,
+    fit_quality_gate,
+    run_milestone1,
+)
+
+
+@pytest.mark.parametrize("regime", ["balanced", "skewed"])
+def test_zero_subject_overlap_both_regimes(regime):
+    patients, meta = _make_synthetic_dataset(n_records=18, minutes=5, seed=7)
+    smap = build_subject_map(list(patients.keys()), metadata_override=meta)
+    rts = smap["record_to_subject"]
+
+    clinic_splits = create_clinic_splits(
+        patients, rts, regime=regime, clinic_count=3, seed=7
+    )
+    assert_zero_leakage(clinic_splits, rts)
+
+    # Verify assert_zero_leakage fails loudly with AssertionError on injected overlap.
+    corrupted = {
+        k: {s: list(v) for s, v in parts.items()} for k, parts in clinic_splits.items()
+    }
+    leaked_rec = corrupted["clinic_1"]["train"][0]
+    corrupted["clinic_1"]["test"].append(leaked_rec)
+    with pytest.raises(AssertionError):
+        assert_zero_leakage(corrupted, rts)
+
+
+def test_ambiguous_metadata_pairs_grouped_together():
+    meta = {
+        "a01": {"age": 50.0, "sex": "M", "height": 175.0, "weight": 80.0, "class": "a"},
+        "a02": {"age": 50.0, "sex": "M", "height": 175.0, "weight": 80.5, "class": "a"},
+        "b01": {"age": 32.0, "sex": "F", "height": 162.0, "weight": 58.0, "class": "b"},
+    }
+    smap = build_subject_map(["a01", "a02", "b01"], metadata_override=meta)
+    assert smap["record_to_subject"]["a01"] == smap["record_to_subject"]["a02"]
+    assert smap["record_to_subject"]["a01"] != smap["record_to_subject"]["b01"]
+    assert smap["verification_required"] is True
+    assert len(smap["ambiguous_pairs"]) == 1
+
+
+def test_tune_threshold_degenerate_does_not_crash():
+    res = tune_threshold([0, 0, 1], [1, 1, 1])
+    assert set(res) == {"threshold", "sensitivity", "false_alarm_rate"}
+    assert res["threshold"] == float("inf")
+    assert res["false_alarm_rate"] == 0.0
+
+
+def test_quality_gate_fit_only_on_train():
+    rng = np.random.default_rng(123)
+    train_windows = rng.normal(0.0, 1.0, size=(30, 6000)).astype(np.float32)
+    clean_val = rng.normal(0.0, 1.0, size=(5, 6000)).astype(np.float32)
+
+    corrupted_val = clean_val.copy()
+    corrupted_val[0, :] = 0.0  # flatline
+    corrupted_val[1, 100] = 25.0  # extreme spike
+
+    # Fitting uses ONLY train_windows, never val/test.
+    gate_a = fit_quality_gate(train_windows)
+    gate_b = fit_quality_gate(train_windows.copy())
+    assert gate_a == gate_b
+
+    val_flags = apply_quality_gate(corrupted_val, gate_a)
+    assert bool(val_flags[0]) is False
+    assert bool(val_flags[1]) is False
+    assert bool(val_flags[2]) is True
+
+
+def test_run_milestone1_synthetic_writes_artifacts(tmp_path):
+    payload = run_milestone1(results_dir=str(tmp_path), seed=42, synthetic=True)
+    assert (tmp_path / "subject_map.json").exists()
+    assert (tmp_path / "milestone1_logreg.json").exists()
+    assert set(payload["regimes"].keys()) == {"balanced", "skewed"}
+
+    saved = json.loads((tmp_path / "milestone1_logreg.json").read_text())
+    assert "seed" in saved and "runtime_seconds" in saved
+    serialized = json.dumps(saved)
+    assert "ahi_score" not in serialized
+    assert '"severity"' not in serialized

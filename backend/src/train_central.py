@@ -1,4 +1,4 @@
-"""Train and evaluate minute-level ECG models using subject-grouped splits."""
+"""Centralized model training with strict validation selection and artifacts."""
 
 import argparse
 import copy
@@ -15,7 +15,6 @@ try:
     from .evaluate import (
         compute_classification_report,
         disaggregated_report,
-        threshold_curve,
         tune_threshold,
     )
     from .models import MODEL_CLASSES, build_model, build_temporal_windows
@@ -24,7 +23,6 @@ except ImportError:
     from evaluate import (
         compute_classification_report,
         disaggregated_report,
-        threshold_curve,
         tune_threshold,
     )
     from models import MODEL_CLASSES, build_model, build_temporal_windows
@@ -100,11 +98,6 @@ def compute_pos_weight(dataset: TensorDataset, device: torch.device) -> torch.Te
     return torch.tensor(weight, dtype=torch.float32, device=device)
 
 
-def metrics(labels, probabilities, threshold=0.5):
-    """Backwards-compatible wrapper around compute_classification_report."""
-    return compute_classification_report(labels, probabilities, threshold=threshold)
-
-
 def predict(model, loader, device):
     model.eval()
     labels, probabilities = [], []
@@ -119,7 +112,7 @@ def predict(model, loader, device):
 def predict_recordings(
     model, patients, record_ids, device, batch_size=32, temporal=False
 ):
-    """Run inference per recording for disaggregated and per-recording reports."""
+    """Run inference per recording for disaggregated reporting."""
     outputs = {}
     model.eval()
     with torch.no_grad():
@@ -135,41 +128,37 @@ def predict_recordings(
     return outputs
 
 
-def _selection_score(report: dict) -> float:
-    roc_auc = report.get("roc_auc", float("nan"))
-    if not math.isnan(roc_auc):
-        return float(roc_auc)
-    return float(report.get("f1", 0.0))
+def selection_score(report: dict) -> float:
+    """Validation selection metric: PR-AUC preferred, then ROC-AUC, then F1."""
+    for key in ("roc_auc", "pr_auc", "f1"):
+        val = report.get(key)
+        if val is not None and not math.isnan(float(val)):
+            return float(val)
+    return 0.0
 
 
 def plot_privacy_utility(results, output_path, central_score=None, breakdown_key=None):
-    """Save a privacy-vs-utility plot (F1 and PR-AUC vs epsilon)."""
+    """Save a privacy-vs-utility plot (F1 and PR-AUC vs window-level epsilon)."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     ordered = sorted(results, key=lambda r: float(r.get("epsilon") or float("inf")))
-    finite = [r for r in ordered if r.get("epsilon") is not None]
-    if not finite:
-        finite = ordered
-
     labels = [
-        f"{r['epsilon']:.1f}" if r.get("epsilon") is not None else "∞" for r in finite
+        f"{r['epsilon']:.1f}" if r.get("epsilon") is not None else "∞" for r in ordered
     ]
-    xs = np.arange(len(finite))
-    f1_vals = [np.nan if r.get("f1") is None else float(r["f1"]) for r in finite]
+    xs = np.arange(len(ordered))
+    f1_vals = [np.nan if r.get("f1") is None else float(r["f1"]) for r in ordered]
     pr_vals = [
-        np.nan if r.get("pr_auc") is None else float(r["pr_auc"]) for r in finite
+        np.nan if r.get("pr_auc") is None else float(r["pr_auc"]) for r in ordered
     ]
 
     ncols = 2 if breakdown_key else 1
     fig, axes = plt.subplots(1, ncols, figsize=(6.5 * ncols, 4.2), squeeze=False)
     ax = axes[0, 0]
-    ax.plot(xs, f1_vals, marker="o", linewidth=2, color="#2eb398", label="Overall F1")
-    ax.plot(
-        xs, pr_vals, marker="s", linewidth=2, color="#334155", label="Overall PR-AUC"
-    )
+    ax.plot(xs, f1_vals, marker="o", linewidth=2, color="#2eb398", label="F1")
+    ax.plot(xs, pr_vals, marker="s", linewidth=2, color="#334155", label="PR-AUC")
     if central_score is not None:
         ax.axhline(
             float(central_score),
@@ -189,21 +178,24 @@ def plot_privacy_utility(results, output_path, central_score=None, breakdown_key
     if breakdown_key:
         ax_b = axes[0, 1]
         groups = sorted(
-            {g for r in finite for g in (r.get(breakdown_key) or {}).keys()}
+            {g for r in ordered for g in (r.get(breakdown_key) or {}).keys()}
         )
         for group in groups:
-            g_vals = [
-                (r.get(breakdown_key) or {}).get(group, {}).get("f1", np.nan)
-                for r in finite
-            ]
-            g_vals = [np.nan if v is None else float(v) for v in g_vals]
+            g_vals = []
+            for r in ordered:
+                entry = (r.get(breakdown_key) or {}).get(group, {})
+                nested = entry.get("quality_filtered", entry)
+                val = nested.get("f1")
+                g_vals.append(np.nan if val is None else float(val))
             ax_b.plot(xs, g_vals, marker="o", linewidth=1.8, label=group)
         ax_b.set_xticks(xs)
         ax_b.set_xticklabels(labels)
         ax_b.set_ylim(0.0, 1.05)
         ax_b.set_xlabel("Privacy Budget (epsilon, window-level)")
-        ax_b.set_ylabel("F1")
-        ax_b.set_title(f"F1 by {breakdown_key.replace('by_', '').title()}")
+        ax_b.set_ylabel("F1 (quality-filtered)")
+        ax_b.set_title(
+            f"F1 by {breakdown_key.replace('by_', '').replace('_', ' ').title()}"
+        )
         ax_b.grid(True, linestyle=":", alpha=0.5)
         if groups:
             ax_b.legend(fontsize=8)
@@ -226,63 +218,40 @@ def save_run(output_dir, config, metrics_payload, model_state):
     return out
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", default="data/processed")
-    parser.add_argument("--model", choices=MODEL_CLASSES, default="cnn")
-    parser.add_argument("--optimizer", choices=OPTIMIZERS, default="adam")
-    parser.add_argument("--epochs", type=int, default=15)
-    parser.add_argument("--patience", type=int, default=5)
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--learning-rate", type=float, default=1e-3)
-    parser.add_argument(
-        "--pos-weight",
-        default="auto",
-        help="positive class weight for BCEWithLogitsLoss ('auto' or float)",
-    )
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", default="")
-    parser.add_argument(
-        "--plot-privacy-utility",
-        default="",
-        help="optional JSON file of [{epsilon, f1, pr_auc, ...}] to plot",
-    )
-    parser.add_argument("--plot-out", default="results/privacy_vs_utility.png")
-    args = parser.parse_args()
-
-    if args.plot_privacy_utility:
-        entries = json.loads(Path(args.plot_privacy_utility).read_text())
-        saved = plot_privacy_utility(entries, args.plot_out)
-        print(f"saved_plot={saved}")
-        return
-
-    torch.manual_seed(args.seed)
-    temporal = args.model == "temporal"
-    patients = load_patients(args.data_dir)
-    splits = split_patient_ids(list(patients), seed=args.seed)
+def train_central_model(
+    patients,
+    splits,
+    model_name="cnn",
+    optimizer_name="adam",
+    epochs=15,
+    patience=5,
+    batch_size=32,
+    learning_rate=1e-3,
+    pos_weight="auto",
+    seed=42,
+    output_dir="",
+):
+    """Train one centralized model; select checkpoint and threshold strictly on val."""
+    torch.manual_seed(seed)
+    temporal = model_name == "temporal_context"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     train_data = combine_patients(patients, splits["train"], temporal=temporal)
-    train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True)
+    train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(
         combine_patients(patients, splits["val"], temporal=temporal),
-        batch_size=args.batch_size,
-    )
-    test_loader = DataLoader(
-        combine_patients(patients, splits["test"], temporal=temporal),
-        batch_size=args.batch_size,
+        batch_size=batch_size,
     )
 
-    if args.pos_weight == "auto":
-        pos_weight = compute_pos_weight(train_data, device)
-    else:
-        pos_weight = torch.tensor(
-            float(args.pos_weight), dtype=torch.float32, device=device
-        )
+    pw = (
+        compute_pos_weight(train_data, device)
+        if pos_weight == "auto"
+        else torch.tensor(float(pos_weight), dtype=torch.float32, device=device)
+    )
 
-    model = build_model(args.model, use_dp=False).to(device)
-    optimizer = OPTIMIZERS[args.optimizer](model.parameters(), lr=args.learning_rate)
-    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    model = build_model(model_name, use_dp=False).to(device)
+    optimizer = OPTIMIZERS[optimizer_name](model.parameters(), lr=learning_rate)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pw)
 
     best_score = -float("inf")
     best_epoch = 0
@@ -290,7 +259,7 @@ def main():
     stale_epochs = 0
     history = []
 
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(1, epochs + 1):
         model.train()
         running_loss = 0.0
         for x, y in train_loader:
@@ -303,10 +272,8 @@ def main():
         train_loss = running_loss / max(len(train_data), 1)
         val_y, val_p = predict(model, val_loader, device)
         val_report = compute_classification_report(val_y, val_p)
-        score = _selection_score(val_report)
+        score = selection_score(val_report)
         history.append({"epoch": epoch, "train_loss": train_loss, "val": val_report})
-        print(f"epoch={epoch} train_loss={train_loss:.4f} val={val_report}")
-
         if score > best_score:
             best_score = score
             best_epoch = epoch
@@ -314,46 +281,82 @@ def main():
             stale_epochs = 0
         else:
             stale_epochs += 1
-            if stale_epochs >= args.patience:
-                print(f"early_stopping_at_epoch={epoch} best_epoch={best_epoch}")
+            if stale_epochs >= patience:
                 break
 
     model.load_state_dict(best_state)
     val_y, val_p = predict(model, val_loader, device)
-    operating_point = tune_threshold(val_y, val_p)
-    test_y, test_p = predict(model, test_loader, device)
-    rec_outputs = predict_recordings(
-        model, patients, splits["test"], device, args.batch_size, temporal=temporal
+    op = tune_threshold(val_y, val_p)
+    val_rec_outputs = predict_recordings(
+        model, patients, splits["val"], device, batch_size, temporal=temporal
     )
-    disagg = disaggregated_report(rec_outputs, threshold=operating_point["threshold"])
+    val_disagg = disaggregated_report(val_rec_outputs, threshold=op["threshold"])
+    test_rec_outputs = predict_recordings(
+        model, patients, splits["test"], device, batch_size, temporal=temporal
+    )
+    test_disagg = disaggregated_report(test_rec_outputs, threshold=op["threshold"])
 
-    print(f"best_epoch={best_epoch} validation_operating_point={operating_point}")
-    print(f"test={disagg['overall']}")
-
-    output_dir = args.output_dir or f"runs/central_{args.model}_{args.optimizer}"
     config = {
-        "model": args.model,
-        "optimizer": args.optimizer,
-        "epochs": args.epochs,
-        "patience": args.patience,
-        "batch_size": args.batch_size,
-        "learning_rate": args.learning_rate,
-        "pos_weight": float(pos_weight.item()),
-        "seed": args.seed,
-        "data_dir": str(args.data_dir),
+        "model": model_name,
+        "optimizer": optimizer_name,
+        "epochs": epochs,
+        "patience": patience,
+        "batch_size": batch_size,
+        "learning_rate": learning_rate,
+        "pos_weight": float(pw.item()),
+        "seed": seed,
         "splits": {k: [str(r) for r in v] for k, v in splits.items()},
     }
     metrics_payload = {
+        "seed": seed,
         "best_epoch": best_epoch,
+        "val_selection_score": best_score,
+        "validation_operating_point": op,
+        "val_disaggregated": val_disagg,
+        "test_coverage_pct": test_disagg["overall"]["coverage_pct"],
+        "test_disaggregated": test_disagg,
         "history": history,
-        "validation_operating_point": operating_point,
-        "test": disagg["overall"],
-        "disaggregated": disagg,
-        "threshold_curve": threshold_curve(test_y, test_p),
-        "per_recording": disagg["by_recording"],
     }
-    saved_dir = save_run(output_dir, config, metrics_payload, best_state)
-    print(f"saved_run={saved_dir}")
+    if output_dir:
+        save_run(output_dir, config, metrics_payload, best_state)
+    return model, metrics_payload
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", default="data/processed")
+    parser.add_argument("--model", choices=MODEL_CLASSES, default="cnn")
+    parser.add_argument("--optimizer", choices=OPTIMIZERS, default="adam")
+    parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--patience", type=int, default=5)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument("--pos-weight", default="auto")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output-dir", default="")
+    args = parser.parse_args()
+
+    patients = load_patients(args.data_dir)
+    splits = split_patient_ids(list(patients), seed=args.seed)
+    out_dir = args.output_dir or f"runs/central_{args.model}_{args.optimizer}"
+    _, payload = train_central_model(
+        patients=patients,
+        splits=splits,
+        model_name=args.model,
+        optimizer_name=args.optimizer,
+        epochs=args.epochs,
+        patience=args.patience,
+        batch_size=args.batch_size,
+        learning_rate=args.learning_rate,
+        pos_weight=args.pos_weight,
+        seed=args.seed,
+        output_dir=out_dir,
+    )
+    print(
+        f"model={args.model} val_score={payload['val_selection_score']:.3f} "
+        f"test_coverage={payload['test_coverage_pct']:.1f}% "
+        f"saved={out_dir}"
+    )
 
 
 if __name__ == "__main__":

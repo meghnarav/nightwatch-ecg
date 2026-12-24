@@ -1,4 +1,7 @@
-"""Evaluation helpers: metrics, disaggregation, threshold tuning, and 1D Grad-CAM."""
+"""Evaluation helpers: metrics, apnea-minutes/hr, disaggregation, and Grad-CAM."""
+
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import torch
@@ -14,27 +17,20 @@ from sklearn.metrics import (
 )
 from torch import nn
 
-SEVERITY_ORDER = ("Normal", "Mild", "Moderate", "Severe")
+try:
+    from .preprocess import get_subject_id, record_group
+except ImportError:
+    from preprocess import get_subject_id, record_group
 
 
-def classify_ahi(ahi_score):
-    """Map estimated AHI (flagged apnea minutes per hour) to standard severity tiers."""
-    if ahi_score < 5:
-        return "Normal"
-    if ahi_score < 15:
-        return "Mild"
-    if ahi_score < 30:
-        return "Moderate"
-    return "Severe"
-
-
-def estimate_ahi(probabilities, quality_ok=None, threshold=0.5):
-    """Estimate per-patient AHI from minute probabilities and quality flags."""
+def apnea_rate_summary(probabilities, quality_ok=None, threshold=0.5):
+    """Report flagged apnea minutes per scorable hour (never fabricates AHI tiers)."""
     probs = np.asarray(probabilities, dtype=float)
-    if quality_ok is None:
-        mask = np.ones(len(probs), dtype=bool)
-    else:
-        mask = np.asarray(quality_ok, dtype=bool)
+    mask = (
+        np.ones(len(probs), dtype=bool)
+        if quality_ok is None
+        else np.asarray(quality_ok, dtype=bool)
+    )
     if len(probs) != len(mask):
         raise ValueError("probabilities and quality_ok must have the same length")
 
@@ -42,35 +38,41 @@ def estimate_ahi(probabilities, quality_ok=None, threshold=0.5):
     scorable_minutes = int(mask.sum())
     unscorable_minutes = total_minutes - scorable_minutes
     flagged_minutes = int(np.sum((probs >= threshold) & mask))
-    ahi_score = (
-        (flagged_minutes / (scorable_minutes / 60.0)) if scorable_minutes > 0 else 0.0
+    scorable_hours = scorable_minutes / 60.0
+    apnea_min_per_hr = (
+        round(float(flagged_minutes / scorable_hours), 2) if scorable_hours > 0 else 0.0
     )
-
+    coverage_pct = round(
+        (scorable_minutes / total_minutes * 100.0) if total_minutes > 0 else 0.0, 2
+    )
     return {
-        "ahi_score": round(float(ahi_score), 1),
-        "severity": classify_ahi(ahi_score),
+        "apnea_minutes_per_hour": apnea_min_per_hr,
         "flagged_minutes": flagged_minutes,
         "scorable_minutes": scorable_minutes,
         "unscorable_minutes": unscorable_minutes,
         "total_minutes": total_minutes,
+        "coverage_pct": coverage_pct,
     }
 
 
-def compute_classification_report(labels, probabilities, threshold=0.5):
-    """Compute binary classification metrics, confusion matrix, and AUC scores."""
+def compute_classification_report(
+    labels, probabilities, threshold=0.5
+) -> dict[str, Any]:
+    """Compute binary metrics, handling undefined recall/AUC as None (not 0.0)."""
     y_true = np.asarray(labels, dtype=int)
     probs = np.asarray(probabilities, dtype=float)
     if len(y_true) == 0:
         return {
-            "accuracy": 0.0,
-            "sensitivity": 0.0,
-            "recall": 0.0,
-            "specificity": 0.0,
-            "false_alarm_rate": 0.0,
-            "precision": 0.0,
-            "f1": 0.0,
-            "roc_auc": float("nan"),
-            "pr_auc": float("nan"),
+            "n_windows": 0,
+            "accuracy": None,
+            "sensitivity": None,
+            "recall": None,
+            "specificity": None,
+            "false_alarm_rate": None,
+            "precision": None,
+            "f1": None,
+            "roc_auc": None,
+            "pr_auc": None,
             "confusion_matrix": {"tn": 0, "fp": 0, "fn": 0, "tp": 0},
         }
 
@@ -78,156 +80,124 @@ def compute_classification_report(labels, probabilities, threshold=0.5):
     tn, fp, fn, tp = (
         int(v) for v in confusion_matrix(y_true, preds, labels=[0, 1]).ravel()
     )
-    sensitivity = float(recall_score(y_true, preds, zero_division=0))
-    specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-    false_alarm_rate = fp / (tn + fp) if (tn + fp) > 0 else 0.0
+    has_pos = (tp + fn) > 0
+    has_neg = (tn + fp) > 0
+    has_both = has_pos and has_neg
 
-    has_both_classes = len(np.unique(y_true)) == 2
-    roc_auc = float(roc_auc_score(y_true, probs)) if has_both_classes else float("nan")
-    pr_auc = (
-        float(average_precision_score(y_true, probs))
-        if has_both_classes
-        else float("nan")
+    sensitivity = (
+        float(recall_score(y_true, preds, zero_division=0)) if has_pos else None
     )
+    specificity = float(tn / (tn + fp)) if has_neg else None
+    false_alarm_rate = float(fp / (tn + fp)) if has_neg else None
+    precision = (
+        float(precision_score(y_true, preds, zero_division=0))
+        if (tp + fp) > 0
+        else None
+    )
+    f1 = float(f1_score(y_true, preds, zero_division=0)) if has_pos else None
 
     return {
+        "n_windows": len(y_true),
         "accuracy": float(accuracy_score(y_true, preds)),
         "sensitivity": sensitivity,
         "recall": sensitivity,
-        "specificity": float(specificity),
-        "false_alarm_rate": float(false_alarm_rate),
-        "precision": float(precision_score(y_true, preds, zero_division=0)),
-        "f1": float(f1_score(y_true, preds, zero_division=0)),
-        "roc_auc": roc_auc,
-        "pr_auc": pr_auc,
+        "specificity": specificity,
+        "false_alarm_rate": false_alarm_rate,
+        "precision": precision,
+        "f1": f1,
+        "roc_auc": float(roc_auc_score(y_true, probs)) if has_both else None,
+        "pr_auc": float(average_precision_score(y_true, probs)) if has_both else None,
         "confusion_matrix": {"tn": tn, "fp": fp, "fn": fn, "tp": tp},
     }
 
 
-def per_recording_report(recording_outputs, threshold=0.5):
-    """Compute metrics and AHI estimate per recording.
+def _dual_quality_metrics(labels, probs, quality_ok, threshold):
+    """Report metrics BOTH with and without rejected quality-gate minutes."""
+    y_arr = np.asarray(labels, dtype=int)
+    p_arr = np.asarray(probs, dtype=float)
+    mask = np.asarray(quality_ok, dtype=bool)
+    rate = apnea_rate_summary(p_arr, quality_ok=mask, threshold=threshold)
+    return {
+        **rate,
+        "quality_filtered": compute_classification_report(
+            y_arr[mask], p_arr[mask], threshold=threshold
+        ),
+        "all_minutes": compute_classification_report(y_arr, p_arr, threshold=threshold),
+    }
 
-    recording_outputs maps record_id -> (labels, probabilities, quality_ok).
+
+def disaggregated_report(
+    recording_outputs, clinic_map=None, subject_map=None, threshold=0.5
+) -> dict[str, Any]:
+    """Break down metrics overall, by clinic, by a/b/c record group, and by subject.
+
+    Every subgroup includes n_subjects, quality coverage (%), and metrics BOTH
+    with rejected minutes excluded (quality_filtered) and included (all_minutes).
     """
-    report = {}
-    for record_id, (labels, probs, quality_ok) in sorted(recording_outputs.items()):
-        mask = np.asarray(quality_ok, dtype=bool)
-        y_arr = np.asarray(labels, dtype=int)
-        p_arr = np.asarray(probs, dtype=float)
-        metrics = compute_classification_report(y_arr[mask], p_arr[mask], threshold)
-        ahi = estimate_ahi(p_arr, quality_ok=mask, threshold=threshold)
-        true_ahi = estimate_ahi(y_arr.astype(float), quality_ok=mask, threshold=0.5)
-        report[record_id] = {
-            **metrics,
-            **ahi,
-            "true_ahi_score": true_ahi["ahi_score"],
-            "true_severity": true_ahi["severity"],
-        }
-    return report
-
-
-def _assign_default_clinics(recording_outputs, client_count=3):
-    ordered = sorted(
-        recording_outputs.keys(),
-        key=lambda rid: float(np.mean(recording_outputs[rid][0])),
-    )
-    clinic_map = {}
-    for idx, group in enumerate(
-        np.array_split(ordered, min(client_count, len(ordered)))
-    ):
-        for rid in group:
-            clinic_map[str(rid)] = f"clinic_{idx + 1}"
-    return clinic_map
-
-
-def disaggregated_report(recording_outputs, clinic_map=None, threshold=0.5):
-    """Return metrics disaggregated overall, by clinic, by severity, and by record."""
     if not recording_outputs:
-        empty = compute_classification_report([], [], threshold)
+        empty = _dual_quality_metrics([], [], [], threshold)
         return {
-            "overall": empty,
+            "overall": {"n_subjects": 0, **empty},
             "by_clinic": {},
-            "by_severity": {},
-            "by_recording": {},
+            "by_record_group": {},
+            "by_subject": {},
         }
 
-    all_y, all_p = [], []
-    by_rec = per_recording_report(recording_outputs, threshold=threshold)
-    active_clinic_map = (
-        clinic_map if clinic_map else _assign_default_clinics(recording_outputs)
-    )
+    @dataclass
+    class _Bucket:
+        y: list[int] = field(default_factory=list)
+        p: list[float] = field(default_factory=list)
+        q: list[bool] = field(default_factory=list)
+        subjects: set[str] = field(default_factory=set)
 
-    clinic_buckets: dict[str, tuple[list[int], list[float]]] = {}
-    severity_buckets: dict[str, tuple[list[int], list[float]]] = {}
+    overall = _Bucket()
+    clinic_buckets: dict[str, _Bucket] = {}
+    group_buckets: dict[str, _Bucket] = {}
+    subject_buckets: dict[str, _Bucket] = {}
 
     for rid, (labels, probs, quality_ok) in sorted(recording_outputs.items()):
-        mask = np.asarray(quality_ok, dtype=bool)
-        y_m = np.asarray(labels, dtype=int)[mask]
-        p_m = np.asarray(probs, dtype=float)[mask]
-        all_y.extend(y_m.tolist())
-        all_p.extend(p_m.tolist())
+        subj = get_subject_id(str(rid), subject_map)
+        group = record_group(str(rid))
+        clinic = (clinic_map or {}).get(str(rid), "unassigned")
+        y_list = np.asarray(labels, dtype=int).tolist()
+        p_list = np.asarray(probs, dtype=float).tolist()
+        q_list = np.asarray(quality_ok, dtype=bool).tolist()
 
-        clinic = active_clinic_map.get(str(rid), "unassigned")
-        cy, cp = clinic_buckets.setdefault(clinic, ([], []))
-        cy.extend(y_m.tolist())
-        cp.extend(p_m.tolist())
+        for bucket in (
+            overall,
+            clinic_buckets.setdefault(clinic, _Bucket()),
+            group_buckets.setdefault(group, _Bucket()),
+            subject_buckets.setdefault(subj, _Bucket()),
+        ):
+            bucket.y.extend(y_list)
+            bucket.p.extend(p_list)
+            bucket.q.extend(q_list)
+            bucket.subjects.add(subj)
 
-        sev = by_rec[rid]["true_severity"]
-        sy, sp = severity_buckets.setdefault(sev, ([], []))
-        sy.extend(y_m.tolist())
-        sp.extend(p_m.tolist())
-
-    by_clinic = {
-        name: compute_classification_report(ys, ps, threshold=threshold)
-        for name, (ys, ps) in sorted(clinic_buckets.items())
-    }
-    by_severity = {
-        sev: compute_classification_report(*severity_buckets[sev], threshold=threshold)
-        for sev in SEVERITY_ORDER
-        if sev in severity_buckets
-    }
+    def _finalize(bucket: _Bucket):
+        return {
+            "n_subjects": len(bucket.subjects),
+            **_dual_quality_metrics(bucket.y, bucket.p, bucket.q, threshold),
+        }
 
     return {
-        "overall": compute_classification_report(all_y, all_p, threshold=threshold),
-        "by_clinic": by_clinic,
-        "by_severity": by_severity,
-        "by_recording": by_rec,
+        "overall": _finalize(overall),
+        "by_clinic": {k: _finalize(v) for k, v in sorted(clinic_buckets.items())},
+        "by_record_group": {k: _finalize(v) for k, v in sorted(group_buckets.items())},
+        "by_subject": {k: _finalize(v) for k, v in sorted(subject_buckets.items())},
     }
-
-
-def threshold_curve(labels, probabilities, thresholds=None):
-    """Compute sensitivity (recall) and false-alarm rate (FPR) across thresholds."""
-    y_true = np.asarray(labels, dtype=int)
-    probs = np.asarray(probabilities, dtype=float)
-    if thresholds is None:
-        thresholds = np.round(np.arange(0.1, 0.91, 0.05), 2)
-    positives = int((y_true == 1).sum())
-    negatives = int((y_true == 0).sum())
-    curve = []
-    for t in thresholds:
-        preds = probs >= t
-        sens = int((preds & (y_true == 1)).sum()) / positives if positives > 0 else 0.0
-        far = int((preds & (y_true == 0)).sum()) / negatives if negatives > 0 else 0.0
-        curve.append(
-            {
-                "threshold": float(t),
-                "sensitivity": float(sens),
-                "false_alarm_rate": float(far),
-            }
-        )
-    return curve
 
 
 def tune_threshold(y_true, probs, max_false_alarm_rate=0.1):
-    """Pick the highest-sensitivity threshold respecting max_false_alarm_rate.
+    """Pick highest-sensitivity threshold on validation data respecting max FPR.
 
-    Uses np.r_[probs, np.inf] as candidate thresholds so degenerate cases
-    (e.g. identical probabilities or single-class labels) never raise ValueError.
+    Uses np.r_[probs, np.inf] as candidates so degenerate cases (all-0/all-1 labels
+    or identical probabilities like [1, 1, 1]) never raise ValueError.
     """
     labels = np.asarray(y_true, dtype=int)
     probabilities = np.asarray(probs, dtype=float)
     if len(labels) == 0 or len(probabilities) == 0:
-        return {"threshold": 0.5, "sensitivity": 0.0, "false_alarm_rate": 0.0}
+        return {"threshold": 0.5, "sensitivity": None, "false_alarm_rate": None}
 
     positives = int((labels == 1).sum())
     negatives = int((labels == 0).sum())
@@ -244,61 +214,34 @@ def tune_threshold(y_true, probs, max_false_alarm_rate=0.1):
     if not valid:
         return {
             "threshold": float("inf"),
-            "sensitivity": 0.0,
-            "false_alarm_rate": 0.0,
+            "sensitivity": 0.0 if positives > 0 else None,
+            "false_alarm_rate": 0.0 if negatives > 0 else None,
         }
 
     sens, _, best_t, far = max(valid)
     return {
         "threshold": best_t,
-        "sensitivity": float(sens),
-        "false_alarm_rate": float(far),
+        "sensitivity": float(sens) if positives > 0 else None,
+        "false_alarm_rate": float(far) if negatives > 0 else None,
     }
 
 
-def check_patient_leakage(patients, train_ratio=0.7, seed=42):
-    """Compare random window splitting against strict patient-level splitting."""
-    patient_ids = sorted(patients.keys())
-    if len(patient_ids) < 2:
-        raise ValueError("at least two patients are required for a leakage check")
-
-    all_pids = []
-    for pid in patient_ids:
-        n_windows = len(patients[pid][0])
-        all_pids.extend([pid] * n_windows)
-    all_pids = np.asarray(all_pids)
-
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(all_pids))
-    split_at = max(1, int(len(all_pids) * train_ratio))
-    rand_train_pids = set(all_pids[idx[:split_at]])
-    rand_test_pids = set(all_pids[idx[split_at:]])
-    rand_overlap = rand_train_pids & rand_test_pids
-
-    shuffled_patients = rng.permutation(patient_ids)
-    p_split = max(1, int(len(shuffled_patients) * train_ratio))
-    pat_train_pids = set(shuffled_patients[:p_split])
-    pat_test_pids = set(shuffled_patients[p_split:])
-    pat_overlap = pat_train_pids & pat_test_pids
-
-    return {
-        "total_patients": len(patient_ids),
-        "total_windows": len(all_pids),
-        "random_window_split": {
-            "train_patients": len(rand_train_pids),
-            "test_patients": len(rand_test_pids),
-            "overlapping_patients": len(rand_overlap),
-            "leakage_fraction": round(
-                len(rand_overlap) / max(len(rand_test_pids), 1), 3
-            ),
-        },
-        "patient_level_split": {
-            "train_patients": len(pat_train_pids),
-            "test_patients": len(pat_test_pids),
-            "overlapping_patients": len(pat_overlap),
-            "leakage_fraction": 0.0,
-        },
-    }
+def summarize_across_folds(
+    reports, keys=("accuracy", "sensitivity", "specificity", "f1", "roc_auc", "pr_auc")
+):
+    """Compute mean ± std across folds, ignoring undefined (None) values."""
+    summary: dict[str, dict[str, float | int | None]] = {}
+    for key in keys:
+        vals = [float(r[key]) for r in reports if r.get(key) is not None]
+        if vals:
+            summary[key] = {
+                "mean": round(float(np.mean(vals)), 4),
+                "std": round(float(np.std(vals)), 4),
+                "n": len(vals),
+            }
+        else:
+            summary[key] = {"mean": None, "std": None, "n": 0}
+    return summary
 
 
 def _find_last_conv1d(module):
@@ -312,13 +255,12 @@ def _find_last_conv1d(module):
 
 
 def gradcam_1d(model, window, device=None):
-    """Return normalized 1D Grad-CAM weights in [0, 1] for a 1-minute window."""
+    """Non-clinical stretch helper: normalized 1D Grad-CAM weights in [0, 1]."""
     if device is None:
         device = next(model.parameters()).device
 
     target_layer = _find_last_conv1d(getattr(model, "encoder", model))
-    activations = []
-    gradients = []
+    activations, gradients = [], []
 
     def forward_hook(_mod, _inp, out):
         activations.append(out)
@@ -336,10 +278,10 @@ def gradcam_1d(model, window, device=None):
         logit = model(x)
         logit.sum().backward()
 
-        act = activations[0].detach()  # (1, C, T')
-        grad = gradients[0].detach()  # (1, C, T')
+        act = activations[0].detach()
+        grad = gradients[0].detach()
         weights = grad.mean(dim=-1, keepdim=True)
-        cam = F.relu((weights * act).sum(dim=1, keepdim=True))  # (1, 1, T')
+        cam = F.relu((weights * act).sum(dim=1, keepdim=True))
         upsampled = F.interpolate(
             cam, size=x.shape[-1], mode="linear", align_corners=False
         )

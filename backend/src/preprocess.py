@@ -1,4 +1,4 @@
-"""Load, filter, quality-check, and subject-split PhysioNet Apnea-ECG recordings."""
+"""Shared preprocessing, signal quality gating, and subject-grouped splitting."""
 
 import argparse
 from pathlib import Path
@@ -11,12 +11,11 @@ from sklearn.model_selection import GroupKFold
 SAMPLE_RATE = 100
 WINDOW_SAMPLES = 60 * SAMPLE_RATE  # 6,000 samples per 1-minute window
 
-# Placeholder record-to-subject mapping for PhysioNet Apnea-ECG v1.0.0.
-# PhysioNet Apnea-ECG contains 70 recordings (35 labeled training records:
-# a01-a20, b01-b05, c01-c10) from ~32 distinct subjects; a small number of
-# records may be repeat nights of the same subject.
-# IMPORTANT: Verify and update this mapping against the official PhysioNet
-# Apnea-ECG metadata/subject documentation before publishing benchmark numbers.
+# Record-to-subject mapping for PhysioNet Apnea-ECG v1.0.0 (35 labeled training
+# records: a01-a20, b01-b05, c01-c10 from ~32 distinct subjects).
+# NOTE: Verify against official PhysioNet Apnea-ECG metadata (age, sex, height,
+# weight) before publishing benchmark numbers. Group any ambiguous records under
+# a shared subject ID so the same person cannot appear in multiple splits.
 RECORD_TO_SUBJECT: dict[str, str] = {
     **{f"a{i:02d}": f"subj_a{i:02d}" for i in range(1, 21)},
     **{f"b{i:02d}": f"subj_b{i:02d}" for i in range(1, 6)},
@@ -30,7 +29,14 @@ def get_subject_id(record_id: str, subject_map: dict[str, str] | None = None) ->
     return mapping.get(record_id, record_id)
 
 
-def load_record(record_id, data_dir="data/raw"):
+def record_group(record_id: str) -> str:
+    """Return the published PhysioNet Apnea-ECG record group ('a', 'b', or 'c')."""
+    if record_id and record_id[0] in ("a", "b", "c") and len(record_id) >= 3:
+        return f"group_{record_id[0]}"
+    return "group_other"
+
+
+def load_record(record_id: str, data_dir: str | Path = "data/raw"):
     """Return one ECG channel and minute labels (1=apnea, 0=normal)."""
     record_path = Path(data_dir) / record_id
     record = wfdb.rdrecord(str(record_path))
@@ -46,7 +52,13 @@ def load_record(record_id, data_dir="data/raw"):
     return signal, labels
 
 
-def bandpass_filter(signal, sample_rate=SAMPLE_RATE, low_hz=0.5, high_hz=45.0, order=4):
+def bandpass_filter(
+    signal: np.ndarray,
+    sample_rate: int = SAMPLE_RATE,
+    low_hz: float = 0.5,
+    high_hz: float = 45.0,
+    order: int = 4,
+) -> np.ndarray:
     """Apply a zero-phase 0.5-45 Hz Butterworth bandpass filter."""
     sos = butter(
         order, (low_hz, high_hz), btype="bandpass", fs=sample_rate, output="sos"
@@ -55,17 +67,14 @@ def bandpass_filter(signal, sample_rate=SAMPLE_RATE, low_hz=0.5, high_hz=45.0, o
 
 
 def assess_signal_quality(
-    window,
-    min_std=0.1,
-    flatline_diff_tol=1e-4,
-    max_flatline_ratio=0.5,
-    max_abs_z=12.0,
-    max_spike_ratio=0.02,
-):
-    """Flag flatlined, non-finite, low-variance, or spike-corrupted 1-minute windows.
-
-    Returns (quality_ok, reason) where reason is "ok" or a short diagnostic label.
-    """
+    window: np.ndarray,
+    min_std: float = 0.1,
+    flatline_diff_tol: float = 1e-4,
+    max_flatline_ratio: float = 0.5,
+    max_abs_z: float = 12.0,
+    max_spike_ratio: float = 0.02,
+) -> tuple[bool, str]:
+    """Flag flatlined, non-finite, low-variance, or spike-corrupted 1-minute windows."""
     arr = np.asarray(window, dtype=np.float64)
     if arr.size == 0 or not np.all(np.isfinite(arr)):
         return False, "non_finite"
@@ -89,28 +98,63 @@ def assess_signal_quality(
     return True, "ok"
 
 
-def segment_record(signal, labels):
-    """Filter, z-score normalize, slice 1-minute windows, and check quality."""
-    filtered = bandpass_filter(signal)
+def preprocess_signal(
+    signal: np.ndarray,
+    labels: np.ndarray | None = None,
+    sample_rate: int = SAMPLE_RATE,
+) -> dict:
+    """Single shared preprocessing entrypoint for BOTH training and API/worker.
+
+    Applies 0.5-45 Hz Butterworth bandpass filtering, per-recording z-score
+    normalization, 6,000-sample (1-min at 100 Hz) segmentation, and the Signal
+    Quality Gate. Always returns coverage (% windows kept).
+    """
+    if sample_rate != SAMPLE_RATE:
+        raise ValueError(f"expected sample_rate={SAMPLE_RATE} Hz, got {sample_rate} Hz")
+
+    raw = np.asarray(signal, dtype=np.float64)
+    if raw.ndim != 1:
+        raise ValueError(f"expected 1D ECG signal, got shape {raw.shape}")
+
+    filtered = bandpass_filter(raw, sample_rate=sample_rate)
     mean, std = float(filtered.mean()), float(filtered.std())
     normalized = (filtered - mean) / max(std, np.finfo(float).eps)
-    count = min(len(normalized) // WINDOW_SAMPLES, len(labels))
+
+    count = len(normalized) // WINDOW_SAMPLES
+    if labels is not None:
+        count = min(count, len(labels))
     if count == 0:
-        raise ValueError("record does not contain a complete labeled minute")
+        raise ValueError("recording does not contain a complete 1-minute window")
 
     windows = (
         normalized[: count * WINDOW_SAMPLES]
         .reshape(count, WINDOW_SAMPLES)
         .astype(np.float32)
     )
-    trimmed_labels = np.asarray(labels[:count], dtype=np.int64)
-    quality_flags = np.asarray(
-        [assess_signal_quality(w)[0] for w in windows], dtype=bool
+    quality_results = [assess_signal_quality(w) for w in windows]
+    quality_ok = np.asarray([ok for ok, _ in quality_results], dtype=bool)
+    quality_reasons = [reason for _, reason in quality_results]
+    coverage = float(quality_ok.mean()) if count > 0 else 0.0
+    trimmed_labels = (
+        np.asarray(labels[:count], dtype=np.int64) if labels is not None else None
     )
-    return windows, trimmed_labels, quality_flags
+    return {
+        "windows": windows,
+        "labels": trimmed_labels,
+        "quality_ok": quality_ok,
+        "quality_reasons": quality_reasons,
+        "coverage": coverage,
+        "coverage_pct": round(coverage * 100.0, 2),
+    }
 
 
-def clear_processed_dir(output_dir="data/processed"):
+def segment_record(signal: np.ndarray, labels: np.ndarray):
+    """Convenience wrapper returning (windows, labels, quality_ok)."""
+    out = preprocess_signal(signal, labels=labels, sample_rate=SAMPLE_RATE)
+    return out["windows"], out["labels"], out["quality_ok"]
+
+
+def clear_processed_dir(output_dir: str | Path = "data/processed") -> None:
     """Remove stale processed .npy arrays before writing fresh outputs."""
     out = Path(output_dir)
     if not out.exists():
@@ -121,8 +165,12 @@ def clear_processed_dir(output_dir="data/processed"):
 
 
 def save_processed_record(
-    record_id, windows, labels, quality_ok, output_dir="data/processed"
-):
+    record_id: str,
+    windows: np.ndarray,
+    labels: np.ndarray,
+    quality_ok: np.ndarray,
+    output_dir: str | Path = "data/processed",
+) -> str:
     """Save windows, labels, and signal-quality flags under the public record ID."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -134,13 +182,13 @@ def save_processed_record(
 
 def split_patient_ids(
     record_ids,
-    train=0.7,
-    val=0.15,
-    test=0.15,
-    seed=42,
+    train: float = 0.7,
+    val: float = 0.15,
+    test: float = 0.15,
+    seed: int = 42,
     subject_map: dict[str, str] | None = None,
-):
-    """Split record IDs by subject via GroupKFold so subjects never cross splits."""
+) -> dict[str, np.ndarray]:
+    """Split record IDs by subject via GroupKFold so no subject crosses splits."""
     fractions = np.asarray([train, val, test], dtype=float)
     if np.any(fractions <= 0) or not np.isclose(fractions.sum(), 1.0):
         raise ValueError("train, val, and test fractions must be positive and sum to 1")
@@ -153,7 +201,6 @@ def split_patient_ids(
             "at least three distinct subjects are required for train/val/test splits"
         )
 
-    # Permute subject IDs deterministically before GroupKFold so seed controls folds.
     rng = np.random.default_rng(seed)
     perm_subjects = rng.permutation(unique_subjects)
     rank = {subj: idx for idx, subj in enumerate(perm_subjects)}
@@ -184,7 +231,56 @@ def split_patient_ids(
     }
 
 
-def discover_records(data_dir="data/raw"):
+def split_clinics(
+    record_ids,
+    clinic_count: int = 3,
+    seed: int = 42,
+    subject_map: dict[str, str] | None = None,
+) -> dict[str, dict[str, list[str]]]:
+    """Partition distinct subjects across clinics, each with own train/val/test.
+
+    Guarantees:
+      - Zero subject overlap across clinics.
+      - Zero subject overlap across train, val, and test within each clinic.
+      - Consequently, zero subject overlap across global train, val, and test.
+    """
+    records = sorted(np.unique(np.asarray(record_ids, dtype=str)).tolist())
+    subject_to_records: dict[str, list[str]] = {}
+    for rid in records:
+        subj = get_subject_id(rid, subject_map)
+        subject_to_records.setdefault(subj, []).append(rid)
+
+    unique_subjects = sorted(subject_to_records.keys())
+    if len(unique_subjects) < clinic_count * 3:
+        raise ValueError(
+            f"need at least {clinic_count * 3} distinct subjects for "
+            f"{clinic_count} clinics with separate train/val/test splits"
+        )
+
+    rng = np.random.default_rng(seed)
+    shuffled_subjects = list(rng.permutation(unique_subjects))
+    clinic_subject_groups = np.array_split(shuffled_subjects, clinic_count)
+
+    clinics: dict[str, dict[str, list[str]]] = {}
+    for idx, subj_group in enumerate(clinic_subject_groups, start=1):
+        clinic_records = [
+            rid for subj in subj_group for rid in subject_to_records[str(subj)]
+        ]
+        local = split_patient_ids(
+            clinic_records,
+            train=0.6,
+            val=0.2,
+            test=0.2,
+            seed=seed + idx,
+            subject_map=subject_map,
+        )
+        clinics[f"clinic_{idx}"] = {
+            split: [str(r) for r in recs] for split, recs in local.items()
+        }
+    return clinics
+
+
+def discover_records(data_dir: str | Path = "data/raw") -> list[str]:
     """Find PhysioNet record IDs in data_dir with matching .apn annotation files."""
     data_path = Path(data_dir)
     return sorted(
@@ -192,14 +288,18 @@ def discover_records(data_dir="data/raw"):
     )
 
 
-def preprocess_record(record_id, data_dir="data/raw", output_dir="data/processed"):
+def preprocess_record(
+    record_id: str,
+    data_dir: str | Path = "data/raw",
+    output_dir: str | Path = "data/processed",
+):
     signal, labels = load_record(record_id, data_dir)
-    windows, trimmed_labels, quality_ok = segment_record(signal, labels)
+    out = preprocess_signal(signal, labels=labels, sample_rate=SAMPLE_RATE)
     saved_id = save_processed_record(
-        record_id, windows, trimmed_labels, quality_ok, output_dir
+        record_id, out["windows"], out["labels"], out["quality_ok"], output_dir
     )
-    unscorable = int((~quality_ok).sum())
-    return saved_id, len(windows), unscorable
+    unscorable = int((~out["quality_ok"]).sum())
+    return saved_id, len(out["windows"]), unscorable, out["coverage_pct"]
 
 
 def main():
@@ -227,10 +327,13 @@ def main():
         clear_processed_dir(args.output_dir)
 
     for record_id in record_ids:
-        saved_id, total, unscorable = preprocess_record(
+        saved_id, total, unscorable, cov = preprocess_record(
             record_id, args.data_dir, args.output_dir
         )
-        print(f"Processed {saved_id} windows={total} unscorable={unscorable}")
+        print(
+            f"Processed {saved_id} windows={total} "
+            f"unscorable={unscorable} coverage={cov:.1f}%"
+        )
 
 
 if __name__ == "__main__":

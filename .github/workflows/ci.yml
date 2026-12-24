@@ -9,6 +9,20 @@ on:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: apnea
+          POSTGRES_PASSWORD: apnea_ci_password
+          POSTGRES_DB: apnea
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U apnea -d apnea"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -19,7 +33,7 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Run pytest
+      - name: Run pytest release gates
         env:
-          DATABASE_URL: sqlite:///./ci_jobs.db
+          DATABASE_URL: postgresql+psycopg2://apnea:apnea_ci_password@localhost:5432/apnea
         run: pytest -v tests/test_pipeline.py

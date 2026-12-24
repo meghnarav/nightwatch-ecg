@@ -22,6 +22,21 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://apnea:apnea_dev_password@db:5432/apnea
       MODEL_ARCH: cnn
+      LOCKED_THRESHOLD: "0.50"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "worker.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://apnea:apnea_dev_password@db:5432/apnea
+      MODEL_ARCH: cnn
+      WORKER_LEASE_SECONDS: "120"
+      WORKER_POLL_INTERVAL: "1.0"
     depends_on:
       db:
         condition: service_healthy

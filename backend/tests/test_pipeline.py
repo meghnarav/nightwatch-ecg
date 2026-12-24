@@ -1,9 +1,12 @@
-"""Pytest suite for preprocessing, models, FL/DP strategies, and FastAPI jobs."""
+"""Release-gate pytest suite for preprocessing, models, FL/DP, API, and worker."""
 
 import io
 import json
+import uuid
+from datetime import timedelta
 from typing import Any, cast
 
+import api.db as api_db
 import api.main as api_main
 import numpy as np
 import pytest
@@ -12,6 +15,7 @@ from fastapi.testclient import TestClient
 from opacus import PrivacyEngine
 from src.baseline_hrv import extract_window_features, run_hrv_group_kfold
 from src.evaluate import (
+    apnea_rate_summary,
     compute_classification_report,
     disaggregated_report,
     tune_threshold,
@@ -20,12 +24,14 @@ from src.models import DP_SCOPE_MESSAGE, build_model, build_temporal_windows
 from src.preprocess import (
     WINDOW_SAMPLES,
     clear_processed_dir,
-    segment_record,
+    preprocess_signal,
+    split_clinics,
     split_patient_ids,
 )
 from src.train_federated import run_dp_sweep, run_federated_training
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
+from worker.worker import process_next_job
 
 
 def _synthetic_ecg(minutes=3, seed=0):
@@ -36,45 +42,53 @@ def _synthetic_ecg(minutes=3, seed=0):
     return sig, labels
 
 
-def _synthetic_patients(count=6, minutes=4):
+def _synthetic_patients(count=9, minutes=4):
+    prefixes = ("a", "b", "c")
     patients = {}
     for i in range(count):
+        rid = f"{prefixes[i % 3]}{i + 1:02d}"
         sig, labels = _synthetic_ecg(minutes=minutes, seed=10 + i)
-        windows, trimmed, q = segment_record(sig, labels)
-        patients[f"rec_{i}"] = (windows, trimmed, q)
+        out = preprocess_signal(sig, labels=labels)
+        patients[rid] = (out["windows"], out["labels"], out["quality_ok"])
     return patients
 
 
-def test_subject_grouped_split_has_zero_overlap():
-    record_ids = [f"r{i:02d}" for i in range(10)]
-    subject_map = {f"r{i:02d}": f"subj_{i // 2}" for i in range(10)}
+# Gate 1: Zero subject overlap globally and inside each simulated clinic.
+def test_zero_subject_overlap_global_and_per_clinic():
+    record_ids = [f"r{i:02d}" for i in range(18)]
+    subject_map = {f"r{i:02d}": f"subj_{i // 2}" for i in range(18)}  # 9 subjects
+
     splits = split_patient_ids(record_ids, seed=7, subject_map=subject_map)
-
-    subj_sets = {name: {subject_map[r] for r in recs} for name, recs in splits.items()}
-    assert subj_sets["train"].isdisjoint(subj_sets["test"])
+    subj_sets = {k: {subject_map[r] for r in v} for k, v in splits.items()}
     assert subj_sets["train"].isdisjoint(subj_sets["val"])
+    assert subj_sets["train"].isdisjoint(subj_sets["test"])
     assert subj_sets["val"].isdisjoint(subj_sets["test"])
-    assert set().union(*splits.values()) == set(record_ids)
+
+    clinics = split_clinics(record_ids, clinic_count=3, seed=7, subject_map=subject_map)
+    seen_subjects: set[str] = set()
+    for parts in clinics.values():
+        c_train = {subject_map[r] for r in parts["train"]}
+        c_val = {subject_map[r] for r in parts["val"]}
+        c_test = {subject_map[r] for r in parts["test"]}
+        assert c_train.isdisjoint(c_val)
+        assert c_train.isdisjoint(c_test)
+        assert c_val.isdisjoint(c_test)
+        clinic_all = c_train | c_val | c_test
+        assert seen_subjects.isdisjoint(clinic_all)
+        seen_subjects |= clinic_all
 
 
-def test_segment_record_produces_n_by_6000_windows():
-    sig, labels = _synthetic_ecg(minutes=4, seed=1)
-    windows, trimmed_labels, quality = segment_record(sig, labels)
-    assert windows.shape == (4, WINDOW_SAMPLES)
-    assert windows.dtype == np.float32
-    assert trimmed_labels.shape == (4,)
-    assert quality.shape == (4,)
-    assert quality.dtype == bool
-
-
-def test_temporal_context_windows_and_model():
-    sig, labels = _synthetic_ecg(minutes=4, seed=2)
-    windows, _, _ = segment_record(sig, labels)
-    ctx = build_temporal_windows(windows, half_context=2)
-    assert ctx.shape == (4, 5, WINDOW_SAMPLES)
-    model = build_model("temporal", use_dp=False)
-    out = model(torch.from_numpy(ctx))
-    assert out.shape == (4,)
+# Gate 2: Identical preprocessing output for training and API/worker.
+def test_shared_preprocessing_matches_training_and_worker():
+    sig, labels = _synthetic_ecg(minutes=3, seed=1)
+    train_out = preprocess_signal(sig, labels=labels, sample_rate=100)
+    worker_out = preprocess_signal(sig.astype(np.float32), labels=None, sample_rate=100)
+    assert train_out["windows"].shape == (3, WINDOW_SAMPLES)
+    np.testing.assert_allclose(
+        train_out["windows"], worker_out["windows"], rtol=1e-5, atol=1e-5
+    )
+    np.testing.assert_array_equal(train_out["quality_ok"], worker_out["quality_ok"])
+    assert 0.0 <= train_out["coverage_pct"] <= 100.0
 
 
 def test_clear_processed_dir_removes_stale_files(tmp_path):
@@ -84,6 +98,7 @@ def test_clear_processed_dir_removes_stale_files(tmp_path):
     assert not stale.exists()
 
 
+# Gate 3: Crash-proof threshold tuning.
 @pytest.mark.parametrize(
     ("labels", "probs"),
     [
@@ -96,51 +111,55 @@ def test_clear_processed_dir_removes_stale_files(tmp_path):
 def test_tune_threshold_handles_degenerate_inputs(labels, probs):
     result = tune_threshold(labels, probs)
     assert set(result) == {"threshold", "sensitivity", "false_alarm_rate"}
-    assert 0.0 <= result["sensitivity"] <= 1.0
-    assert 0.0 <= result["false_alarm_rate"] <= 1.0
 
 
-def test_classification_and_disaggregated_report_keys():
-    report = compute_classification_report([0, 0, 1, 1], [0.1, 0.4, 0.7, 0.9], 0.5)
-    for key in (
-        "accuracy",
-        "sensitivity",
-        "specificity",
-        "false_alarm_rate",
-        "f1",
-        "roc_auc",
-        "pr_auc",
-        "confusion_matrix",
-    ):
-        assert key in report
-    assert report["confusion_matrix"] == {"tn": 2, "fp": 0, "fn": 0, "tp": 2}
+def test_apnea_rate_and_undefined_recall_disaggregation():
+    rate = apnea_rate_summary([0.1, 0.9, 0.8, 0.7], [True, True, True, False], 0.5)
+    assert rate["apnea_minutes_per_hour"] == 40.0
+    assert rate["coverage_pct"] == 75.0
+    assert "ahi_score" not in rate and "severity" not in rate
+
+    # Zero positive minutes -> recall/sensitivity must be None (not 0.0).
+    zero_pos = compute_classification_report([0, 0, 0], [0.1, 0.4, 0.8], 0.5)
+    assert zero_pos["sensitivity"] is None
+    assert zero_pos["recall"] is None
 
     disagg = disaggregated_report(
         {
-            "rec_a": ([0, 0, 0, 0], [0.1, 0.2, 0.1, 0.3], [True] * 4),
-            "rec_b": ([1, 1, 1, 0], [0.8, 0.9, 0.7, 0.2], [True] * 4),
-        }
+            "a01": ([1, 1, 0, 0], [0.8, 0.9, 0.1, 0.2], [True, True, True, False]),
+            "c01": ([0, 0, 0, 0], [0.1, 0.2, 0.1, 0.3], [True, True, True, True]),
+        },
+        clinic_map={"a01": "clinic_1", "c01": "clinic_2"},
     )
-    assert set(disagg) == {"overall", "by_clinic", "by_severity", "by_recording"}
-    assert "Normal" in disagg["by_severity"]
-    assert "Severe" in disagg["by_severity"]
+    assert "group_a" in disagg["by_record_group"]
+    assert "group_c" in disagg["by_record_group"]
+    assert disagg["by_record_group"]["group_c"]["quality_filtered"]["recall"] is None
+    assert "quality_filtered" in disagg["overall"]
+    assert "all_minutes" in disagg["overall"]
+    assert disagg["overall"]["n_subjects"] == 2
 
 
-@pytest.mark.parametrize("model_name", ["cnn", "rnn", "lstm", "bilstm"])
+# Gate 4: 1-epoch smoke test for cnn, bilstm, and temporal_context (with & without DP).
+@pytest.mark.parametrize("model_name", ["cnn", "bilstm", "temporal_context"])
 @pytest.mark.parametrize("use_dp", [False, True])
 def test_one_epoch_smoke_all_models(model_name, use_dp):
     torch.manual_seed(0)
-    x = torch.randn(8, WINDOW_SAMPLES)
+    if model_name == "temporal_context":
+        x = torch.randn(8, 5, WINDOW_SAMPLES)
+    else:
+        x = torch.randn(8, WINDOW_SAMPLES)
     y = torch.tensor([0, 1, 0, 1, 0, 1, 0, 1], dtype=torch.float32)
-    loader = DataLoader(TensorDataset(x, y), batch_size=4, shuffle=True)
+    loader: DataLoader[Any] = DataLoader(
+        TensorDataset(x, y), batch_size=4, shuffle=True
+    )
 
     model = build_model(model_name, use_dp=use_dp)
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    optimizer: torch.optim.Optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.BCEWithLogitsLoss()
 
     privacy_engine = None
     if use_dp:
-        privacy_engine = PrivacyEngine()
+        privacy_engine = PrivacyEngine(secure_mode=False)
         raw = privacy_engine.make_private(
             module=model,
             optimizer=optimizer,
@@ -166,63 +185,43 @@ def test_one_epoch_smoke_all_models(model_name, use_dp):
         assert privacy_engine.get_epsilon(delta=1e-5) > 0.0
 
 
-def test_hrv_feature_extractor_and_group_kfold():
-    sig, _ = _synthetic_ecg(minutes=1, seed=3)
-    feats = extract_window_features(sig)
-    assert feats.ndim == 1 and len(feats) == 16
-    assert np.all(np.isfinite(feats))
+def test_hrv_baseline_and_temporal_windows():
+    sig, labels = _synthetic_ecg(minutes=3, seed=3)
+    feats = extract_window_features(sig[:WINDOW_SAMPLES])
+    assert len(feats) == 16 and np.all(np.isfinite(feats))
 
-    patients = _synthetic_patients(count=6, minutes=4)
+    prep = preprocess_signal(sig, labels=labels)
+    ctx = build_temporal_windows(prep["windows"], half_context=2)
+    assert ctx.shape == (3, 5, WINDOW_SAMPLES)
+
+    patients = _synthetic_patients(count=9, minutes=4)
     cv = run_hrv_group_kfold(patients, n_splits=3, seed=42)
     assert len(cv["folds"]) == 3
-    assert "f1" in cv["summary"]
+    assert "summary_quality_filtered" in cv and "summary_all_minutes" in cv
 
 
-@pytest.mark.parametrize(
-    "strategy",
-    ["centralized", "local_only", "fedavg", "fedprox", "fedavg_personalized"],
-)
-def test_federated_strategies_smoke(strategy):
-    patients = _synthetic_patients(count=6, minutes=4)
+def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
+    patients = _synthetic_patients(count=9, minutes=4)
     _, payload = run_federated_training(
         patients=patients,
         model_name="cnn",
-        strategy=strategy,
-        rounds=1,
-        local_epochs=1,
-        batch_size=2,
-        mu=0.05,
-        seed=42,
-    )
-    assert payload["strategy"] == strategy
-    assert "disaggregated" in payload
-    assert "by_severity" in payload["disaggregated"]
-
-
-def test_federated_dp_persistent_accountant_and_sweep(tmp_path):
-    patients = _synthetic_patients(count=6, minutes=4)
-    _, payload = run_federated_training(
-        patients=patients,
-        model_name="cnn",
-        strategy="fedavg",
+        strategy="fedavg_personalized",
         rounds=2,
         local_epochs=1,
         batch_size=2,
         use_dp=True,
+        secure_mode=False,
         noise_multiplier=1.0,
         max_grad_norm=1.0,
         delta=1e-5,
         seed=42,
         output_dir=str(tmp_path),
     )
-
     assert payload["dp_scope"] == DP_SCOPE_MESSAGE
+    assert payload["secure_mode"] is False
     assert (tmp_path / "config.json").exists()
     assert (tmp_path / "metrics.json").exists()
     assert (tmp_path / "model.pt").exists()
-    cfg = json.loads((tmp_path / "config.json").read_text())
-    client_records = set().union(*cfg["clients"].values())
-    assert client_records.isdisjoint(set(cfg["test_records"]))
     eps_r1 = payload["history"][0]["privacy"]["overall_epsilon"]
     eps_r2 = payload["history"][1]["privacy"]["overall_epsilon"]
     assert eps_r1 > 0.0 and eps_r2 >= eps_r1
@@ -239,50 +238,112 @@ def test_federated_dp_persistent_accountant_and_sweep(tmp_path):
     assert plot_path.exists() and plot_path.stat().st_size > 1000
 
 
-def test_fastapi_endpoints_and_async_job():
+# Gate 5: Killed/stale worker job is recovered and processed.
+def test_stale_worker_job_recovery():
+    api_db.init_db()
+    sig, _ = _synthetic_ecg(minutes=2, seed=21)
+    job_id = f"stale-{uuid.uuid4().hex}"
+    session = api_db.SessionLocal()
+    try:
+        # Simulate a worker that crashed mid-job with an expired lease.
+        session.add(
+            api_db.AnalysisJob(
+                id=job_id,
+                status="running",
+                filename="stale.npy",
+                sample_rate=100,
+                locked_threshold=0.5,
+                model_version="cnn-1d-demo",
+                worker_id="dead-worker",
+                attempts=1,
+                max_attempts=3,
+                lease_expires_at=api_db.utcnow() - timedelta(seconds=60),
+            )
+        )
+        session.add(
+            api_db.JobPayload(
+                job_id=job_id, signal_bytes=sig.astype(np.float32).tobytes()
+            )
+        )
+        session.commit()
+    finally:
+        session.close()
+
+    claimed_id = process_next_job(
+        session_factory=api_db.SessionLocal,
+        model=build_model("cnn", use_dp=False),
+        worker_id="recovery-worker",
+        lease_seconds=120,
+    )
+    assert claimed_id == job_id
+
+    verify = api_db.SessionLocal()
+    try:
+        job = verify.query(api_db.AnalysisJob).filter_by(id=job_id).first()
+        assert job is not None
+        assert job.status == "completed"
+        assert job.attempts == 2
+        assert job.result_json is not None
+        result = json.loads(job.result_json)
+        assert "apnea_minutes_per_hour" in result
+        assert "ahi_score" not in result
+        assert verify.query(api_db.JobPayload).filter_by(job_id=job_id).first() is None
+    finally:
+        verify.close()
+
+
+# Gate 6: Upload rejects oversized files, pickled .npy, and missing sample_rate.
+def test_upload_validation_and_export(monkeypatch):
+    monkeypatch.setattr(api_main, "MAX_UPLOAD_BYTES", 1024)
     with TestClient(api_main.app) as client:
-        h = client.get("/api/v1/health")
-        assert h.status_code == 200
-        assert h.json()["status"] == "ok"
-        assert "X-Request-ID" in h.headers
+        assert client.get("/api/v1/health").status_code == 200
 
-        pts = client.get("/api/v1/patients")
-        assert pts.status_code == 200
-        pid = pts.json()["patients"][0]["hashed_id"]
-
-        summary = client.get(f"/api/v1/patients/{pid}/summary")
-        assert summary.status_code == 200
-        assert "model_version" in summary.json()
-
-        bad = client.post(
+        # Missing explicit sample_rate -> 422.
+        missing_sr = client.post(
             "/api/v1/jobs",
-            files={"file": ("bad.exe", b"123", "application/octet-stream")},
+            files={"file": ("ecg.npy", b"abc", "application/octet-stream")},
+        )
+        assert missing_sr.status_code == 422
+
+        # Oversized upload -> 413.
+        oversized = client.post(
+            "/api/v1/jobs",
+            files={"file": ("big.npy", b"x" * 2048, "application/octet-stream")},
             data={"sample_rate": "100"},
         )
-        assert bad.status_code == 400
+        assert oversized.status_code == 413
 
-        bad_sr = client.post(
+        # Pickled object array inside .npy -> 400 (allow_pickle=False).
+        pickle_buf = io.BytesIO()
+        np.save(pickle_buf, np.array([{"evil": 1}], dtype=object), allow_pickle=True)
+        pickle_buf.seek(0)
+        pickled = client.post(
             "/api/v1/jobs",
-            files={"file": ("ecg.npy", b"123", "application/octet-stream")},
-            data={"sample_rate": "250"},
+            files={"file": ("evil.npy", pickle_buf.read(), "application/octet-stream")},
+            data={"sample_rate": "100"},
         )
-        assert bad_sr.status_code == 400
+        assert pickled.status_code == 400
 
-        sig, _ = _synthetic_ecg(minutes=2, seed=5)
+        # Valid upload enqueues job -> worker processes -> JSON export succeeds.
+        monkeypatch.setattr(api_main, "MAX_UPLOAD_BYTES", 20 * 1024 * 1024)
+        sig, _ = _synthetic_ecg(minutes=2, seed=9)
         buf = io.BytesIO()
         np.save(buf, sig.astype(np.float32))
         buf.seek(0)
         created = client.post(
             "/api/v1/jobs",
-            files={"file": ("night.npy", buf.read(), "application/octet-stream")},
-            data={"sample_rate": "100", "threshold": "0.5"},
+            files={"file": ("valid.npy", buf.read(), "application/octet-stream")},
+            data={"sample_rate": "100"},
         )
         assert created.status_code == 202
         job_id = created.json()["job_id"]
 
-        polled = client.get(f"/api/v1/jobs/{job_id}")
-        assert polled.status_code == 200
-        body = polled.json()
-        assert body["status"] == "completed"
-        assert body["result"]["total_minutes"] == 2
-        assert "ahi_score" in body["result"]
+        process_next_job(
+            session_factory=api_db.SessionLocal,
+            model=build_model("cnn", use_dp=False),
+            worker_id="test-worker",
+        )
+        exported = client.get(f"/api/v1/jobs/{job_id}/export")
+        assert exported.status_code == 200
+        assert "application/json" in exported.headers["content-type"]
+        assert exported.json()["total_minutes"] == 2

@@ -14,18 +14,16 @@ from sklearn.preprocessing import StandardScaler
 
 try:
     from .evaluate import (
-        compute_classification_report,
         disaggregated_report,
-        per_recording_report,
+        summarize_across_folds,
         tune_threshold,
     )
     from .preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
     from .train_central import load_patients
 except ImportError:
     from evaluate import (
-        compute_classification_report,
         disaggregated_report,
-        per_recording_report,
+        summarize_across_folds,
         tune_threshold,
     )
     from preprocess import SAMPLE_RATE, get_subject_id, split_patient_ids
@@ -55,7 +53,6 @@ def extract_window_features(window, sample_rate=SAMPLE_RATE):
     skew_val = float(skew(w)) if std > 1e-8 else 0.0
     kurt_val = float(kurtosis(w)) if std > 1e-8 else 0.0
 
-    # Simple R-peak proxy using minimum refractory period of 300 ms (~200 BPM cap).
     prominence = max(0.5 * std, 0.25)
     peaks, _ = find_peaks(w, distance=int(0.3 * sample_rate), prominence=prominence)
     peak_count = float(len(peaks))
@@ -105,22 +102,15 @@ def _extract_split(patients, record_ids, only_quality_ok=True):
     return np.concatenate(xs), np.concatenate(ys)
 
 
-def _summarize_folds(fold_reports, keys=("accuracy", "f1", "roc_auc", "pr_auc")):
-    summary: dict[str, dict[str, float | None]] = {}
-    for key in keys:
-        vals = [
-            float(r[key])
-            for r in fold_reports
-            if r.get(key) is not None and not math.isnan(float(r[key]))
-        ]
-        if vals:
-            summary[key] = {
-                "mean": float(np.mean(vals)),
-                "std": float(np.std(vals)),
-            }
-        else:
-            summary[key] = {"mean": None, "std": None}
-    return summary
+def _predict_recordings(clf, scaler, patients, record_ids):
+    outputs = {}
+    for rid in record_ids:
+        windows, labels, quality = patients[rid]
+        feats = scaler.transform(
+            np.stack([extract_window_features(w) for w in windows])
+        )
+        outputs[str(rid)] = (labels, clf.predict_proba(feats)[:, 1], quality)
+    return outputs
 
 
 def run_hrv_group_kfold(patients, n_splits=3, seed=42, subject_map=None):
@@ -140,35 +130,37 @@ def run_hrv_group_kfold(patients, n_splits=3, seed=42, subject_map=None):
     groups = np.asarray([rank[s] for s in subjects], dtype=int)
 
     splitter = GroupKFold(n_splits=k)
-    fold_reports = []
+    fold_filtered, fold_all, folds = [], [], []
     for fold_idx, (train_idx, test_idx) in enumerate(
         splitter.split(record_ids, groups=groups), start=1
     ):
-        train_ids = record_ids[train_idx]
-        test_ids = record_ids[test_idx]
-        x_train, y_train = _extract_split(patients, train_ids)
-        x_test, y_test = _extract_split(patients, test_ids)
-
+        train_ids, test_ids = record_ids[train_idx], record_ids[test_idx]
+        x_train, y_train = _extract_split(patients, train_ids, only_quality_ok=True)
         scaler = StandardScaler()
-        x_train_s = scaler.fit_transform(x_train)
-        x_test_s = scaler.transform(x_test)
-
         clf = LogisticRegression(
             class_weight="balanced", max_iter=1000, random_state=seed + fold_idx
         )
-        clf.fit(x_train_s, y_train)
-        probs = clf.predict_proba(x_test_s)[:, 1]
-        report = compute_classification_report(y_test, probs, threshold=0.5)
-        fold_reports.append(
+        clf.fit(scaler.fit_transform(x_train), y_train)
+        rec_out = _predict_recordings(clf, scaler, patients, test_ids)
+        disagg = disaggregated_report(rec_out, subject_map=subject_map, threshold=0.5)
+        fold_filtered.append(disagg["overall"]["quality_filtered"])
+        fold_all.append(disagg["overall"]["all_minutes"])
+        folds.append(
             {
                 "fold": fold_idx,
                 "train_records": [str(r) for r in train_ids],
                 "test_records": [str(r) for r in test_ids],
-                **report,
+                "coverage_pct": disagg["overall"]["coverage_pct"],
+                "quality_filtered": disagg["overall"]["quality_filtered"],
+                "all_minutes": disagg["overall"]["all_minutes"],
             }
         )
 
-    return {"folds": fold_reports, "summary": _summarize_folds(fold_reports)}
+    return {
+        "folds": folds,
+        "summary_quality_filtered": summarize_across_folds(fold_filtered),
+        "summary_all_minutes": summarize_across_folds(fold_all),
+    }
 
 
 def train_hrv_baseline(data_dir, output_dir="runs/baseline_hrv", seed=42, n_splits=3):
@@ -177,29 +169,14 @@ def train_hrv_baseline(data_dir, output_dir="runs/baseline_hrv", seed=42, n_spli
 
     x_train, y_train = _extract_split(patients, splits["train"])
     x_val, y_val = _extract_split(patients, splits["val"])
-    x_test, y_test = _extract_split(patients, splits["test"])
 
     scaler = StandardScaler()
-    x_train_s = scaler.fit_transform(x_train)
-    x_val_s = scaler.transform(x_val)
-    x_test_s = scaler.transform(x_test)
-
     clf = LogisticRegression(class_weight="balanced", max_iter=1000, random_state=seed)
-    clf.fit(x_train_s, y_train)
+    clf.fit(scaler.fit_transform(x_train), y_train)
 
-    val_probs = clf.predict_proba(x_val_s)[:, 1]
+    val_probs = clf.predict_proba(scaler.transform(x_val))[:, 1]
     op = tune_threshold(y_val, val_probs)
-    test_probs = clf.predict_proba(x_test_s)[:, 1]
-    test_report = compute_classification_report(y_test, test_probs, op["threshold"])
-
-    rec_outputs = {}
-    for rid in splits["test"]:
-        windows, labels, quality = patients[rid]
-        feats = scaler.transform(
-            np.stack([extract_window_features(w) for w in windows])
-        )
-        rec_outputs[rid] = (labels, clf.predict_proba(feats)[:, 1], quality)
-    per_rec = per_recording_report(rec_outputs, threshold=op["threshold"])
+    rec_outputs = _predict_recordings(clf, scaler, patients, splits["test"])
     disagg = disaggregated_report(rec_outputs, threshold=op["threshold"])
     cv_results = run_hrv_group_kfold(patients, n_splits=n_splits, seed=seed)
 
@@ -213,17 +190,19 @@ def train_hrv_baseline(data_dir, output_dir="runs/baseline_hrv", seed=42, n_spli
         "splits": {k: [str(r) for r in v] for k, v in splits.items()},
     }
     metrics_payload = {
+        "seed": seed,
         "validation_operating_point": op,
-        "test": test_report,
-        "per_recording": per_rec,
+        "coverage_pct": disagg["overall"]["coverage_pct"],
         "disaggregated": disagg,
         "group_kfold": cv_results,
     }
     (out / "config.json").write_text(json.dumps(_json_safe(config), indent=2))
     (out / "metrics.json").write_text(json.dumps(_json_safe(metrics_payload), indent=2))
-    print(f"test={test_report}")
-    print(f"group_kfold_summary={cv_results['summary']}")
-    print(f"saved_run={out}")
+    print(
+        f"hrv_test coverage={disagg['overall']['coverage_pct']:.1f}% "
+        f"filtered={disagg['overall']['quality_filtered']} "
+        f"all={disagg['overall']['all_minutes']}"
+    )
     return metrics_payload
 
 

@@ -3,8 +3,8 @@
 import { useMemo } from "react";
 import {
   Area,
-  ComposedChart,
   CartesianGrid,
+  ComposedChart,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -14,13 +14,11 @@ import {
   YAxis,
 } from "recharts";
 import { formatMinuteOffset } from "@/lib/metrics";
-import { MinutePoint } from "@/lib/types";
+import { MinuteResult } from "@/lib/types";
 
 interface OvernightTimelineProps {
-  minutes: MinutePoint[];
-  threshold: number;
-  selectedMinute: number | null;
-  onSelectMinute: (minuteIndex: number) => void;
+  minutes: MinuteResult[];
+  lockedThreshold: number;
 }
 
 interface Band {
@@ -30,25 +28,23 @@ interface Band {
 
 export function OvernightTimeline({
   minutes,
-  threshold,
-  selectedMinute,
-  onSelectMinute,
+  lockedThreshold,
 }: OvernightTimelineProps) {
   const { flaggedBands, unscorablePoints } = useMemo(() => {
     const bands: Band[] = [];
-    const noisy: { minute_index: number; marker: number; apnea_prob: number }[] = [];
+    const noisy: { minute_index: number; marker: number }[] = [];
     let current: Band | null = null;
 
     for (const m of minutes) {
       if (!m.quality_ok) {
-        noisy.push({ minute_index: m.minute_index, marker: 0.03, apnea_prob: m.apnea_prob });
+        noisy.push({ minute_index: m.minute_index, marker: 0.03 });
         if (current) {
           bands.push(current);
           current = null;
         }
         continue;
       }
-      if (m.apnea_prob >= threshold) {
+      if (m.flagged) {
         if (!current) {
           current = { start: m.minute_index, end: m.minute_index + 0.9 };
         } else {
@@ -62,23 +58,16 @@ export function OvernightTimeline({
     if (current) bands.push(current);
 
     return { flaggedBands: bands, unscorablePoints: noisy };
-  }, [minutes, threshold]);
+  }, [minutes]);
 
   const maxMinute = Math.max(minutes.length - 1, 1);
 
   return (
-    <div className="h-[300px] w-full">
+    <div className="h-[290px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
           data={minutes}
           margin={{ top: 12, right: 16, left: -12, bottom: 4 }}
-          onClick={(state) => {
-            if (!state || state.activeLabel === undefined) return;
-            const idx = Number(state.activeLabel);
-            if (!Number.isNaN(idx) && idx >= 0 && idx < minutes.length) {
-              onSelectMinute(idx);
-            }
-          }}
         >
           <defs>
             <linearGradient id="probFill" x1="0" y1="0" x2="0" y2="1">
@@ -120,12 +109,12 @@ export function OvernightTimeline({
           ))}
 
           <ReferenceLine
-            y={threshold}
+            y={lockedThreshold}
             stroke="#ef4444"
             strokeWidth={1.5}
             strokeDasharray="5 4"
             label={{
-              value: `Cutoff ${Math.round(threshold * 100)}%`,
+              value: `Locked val threshold (${(lockedThreshold * 100).toFixed(0)}%)`,
               position: "insideTopRight",
               fill: "#dc2626",
               fontSize: 11,
@@ -133,35 +122,24 @@ export function OvernightTimeline({
             }}
           />
 
-          {selectedMinute !== null && (
-            <ReferenceLine
-              x={selectedMinute}
-              stroke="#0f172a"
-              strokeWidth={1.5}
-              strokeDasharray="3 3"
-            />
-          )}
-
           <Tooltip
-            cursor={{ stroke: "#94a3b8", strokeWidth: 1, strokeDasharray: "3 3" }}
             content={({ active, payload }) => {
               if (!active || !payload || !payload.length) return null;
-              const point = payload[0]?.payload as MinutePoint | undefined;
+              const point = payload[0]?.payload as MinuteResult | undefined;
               if (!point) return null;
-              const flagged = point.quality_ok && point.apnea_prob >= threshold;
               return (
                 <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
                   <div className="font-semibold text-slate-900">
                     Minute {point.minute_index} ({formatMinuteOffset(point.minute_index)})
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-4 text-slate-600">
-                    <span>Apnea probability</span>
+                    <span>Apnea prob</span>
                     <span className="font-mono font-medium text-slate-900">
                       {(point.apnea_prob * 100).toFixed(1)}%
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-4 text-slate-600">
-                    <span>Signal quality</span>
+                    <span>Quality</span>
                     <span
                       className={
                         point.quality_ok
@@ -169,17 +147,8 @@ export function OvernightTimeline({
                           : "font-medium text-slate-500"
                       }
                     >
-                      {point.quality_ok ? "Scorable" : "Unscorable"}
+                      {point.quality_ok ? "Scorable" : `Rejected (${point.quality_reason})`}
                     </span>
-                  </div>
-                  <div className="mt-1 border-t border-slate-100 pt-1 text-[11px] font-medium">
-                    {flagged ? (
-                      <span className="text-red-600">Flagged apnea · click to inspect</span>
-                    ) : point.quality_ok ? (
-                      <span className="text-slate-500">Below cutoff · click to inspect</span>
-                    ) : (
-                      <span className="text-slate-500">Excluded from AHI · click to inspect</span>
-                    )}
                   </div>
                 </div>
               );
@@ -193,9 +162,7 @@ export function OvernightTimeline({
             strokeWidth={1.6}
             fill="url(#probFill)"
             isAnimationActive={false}
-            activeDot={{ r: 4, fill: "#2eb398", stroke: "#ffffff", strokeWidth: 2 }}
           />
-
           <Scatter
             data={unscorablePoints}
             dataKey="marker"
