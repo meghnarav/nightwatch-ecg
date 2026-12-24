@@ -16,7 +16,11 @@ try:
     from .evaluate import (
         compute_classification_report,
         disaggregated_report,
+        per_recording_apnea_rate_report,
+        record_prevalence_oracle_baseline,
         tune_threshold,
+        within_record_topk_report,
+        within_recording_selection_score,
     )
     from .models import MODEL_CLASSES, build_model, build_temporal_windows
     from .preprocess import assess_signal_quality
@@ -25,7 +29,11 @@ except ImportError:
     from evaluate import (
         compute_classification_report,
         disaggregated_report,
+        per_recording_apnea_rate_report,
+        record_prevalence_oracle_baseline,
         tune_threshold,
+        within_record_topk_report,
+        within_recording_selection_score,
     )
     from models import MODEL_CLASSES, build_model, build_temporal_windows
     from preprocess import assess_signal_quality
@@ -141,7 +149,7 @@ def select_device(use_dp: bool = False) -> torch.device:
 
 
 def selection_score(report: dict) -> float:
-    """Validation selection score: prefers ROC-AUC, then PR-AUC, then F1."""
+    """Deprecated pooled selector kept for reference; checkpoints use within-rec AUC."""
     for key in ("roc_auc", "pr_auc", "f1"):
         val = report.get(key)
         if val is not None and not math.isnan(float(val)):
@@ -242,6 +250,7 @@ def train_central_model(
     pos_weight="auto",
     seed=42,
     output_dir="",
+    subject_map=None,
 ):
     """Train one centralized model; select checkpoint and threshold strictly on val."""
     torch.manual_seed(seed)
@@ -285,16 +294,29 @@ def train_central_model(
         train_loss = running_loss / max(len(train_data), 1)
         val_y, val_p = predict(model, val_loader, device)
         val_report = compute_classification_report(val_y, val_p)
-        score = selection_score(val_report)
+        val_recs_ep = predict_recordings(
+            model, patients, splits["val"], device, batch_size, temporal=temporal
+        )
+        score, within_sel = within_recording_selection_score(
+            val_recs_ep, min_apnea_minutes=30, quality_filtered=True
+        )
         elapsed = time.perf_counter() - epoch_start
         val_f1 = val_report["f1"]
         val_f1_str = f"{val_f1:.3f}" if val_f1 is not None else "N/A"
         print(
             f"Epoch {epoch}/{epochs} | train_loss={train_loss:.4f} | "
-            f"val_f1={val_f1_str} | elapsed={elapsed:.1f}s",
+            f"val_within_roc={score:.3f} | val_f1={val_f1_str} | "
+            f"elapsed={elapsed:.1f}s",
             flush=True,
         )
-        history.append({"epoch": epoch, "train_loss": train_loss, "val": val_report})
+        history.append(
+            {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "val": val_report,
+                "val_within_recording": within_sel,
+            }
+        )
         if score > best_score:
             best_score = score
             best_epoch = epoch
@@ -308,14 +330,19 @@ def train_central_model(
     model.load_state_dict(best_state)
     val_y, val_p = predict(model, val_loader, device)
     op = tune_threshold(val_y, val_p)
+    thr = op["threshold"] if op["threshold"] is not None else 0.5
     val_rec_outputs = predict_recordings(
         model, patients, splits["val"], device, batch_size, temporal=temporal
     )
-    val_disagg = disaggregated_report(val_rec_outputs, threshold=op["threshold"])
+    val_disagg = disaggregated_report(
+        val_rec_outputs, subject_map=subject_map, threshold=thr
+    )
     test_rec_outputs = predict_recordings(
         model, patients, splits["test"], device, batch_size, temporal=temporal
     )
-    test_disagg = disaggregated_report(test_rec_outputs, threshold=op["threshold"])
+    test_disagg = disaggregated_report(
+        test_rec_outputs, subject_map=subject_map, threshold=thr
+    )
 
     config = {
         "model": model_name,
@@ -331,11 +358,21 @@ def train_central_model(
     metrics_payload = {
         "seed": seed,
         "best_epoch": best_epoch,
+        "selection_metric": "mean_within_recording_roc_auc_min30_apnea",
         "val_selection_score": best_score,
         "validation_operating_point": op,
         "val_disaggregated": val_disagg,
         "test_coverage_pct": test_disagg["overall"]["coverage_pct"],
         "test_disaggregated": test_disagg,
+        "test_per_recording_rates": per_recording_apnea_rate_report(
+            test_rec_outputs, threshold=thr
+        ),
+        "test_record_prevalence_oracle": record_prevalence_oracle_baseline(
+            test_rec_outputs, quality_filtered=True
+        ),
+        "test_within_record_topk": within_record_topk_report(
+            test_rec_outputs, top_k_pct=20.0, quality_filtered=True
+        ),
         "history": history,
     }
     if output_dir:
@@ -360,7 +397,7 @@ def main():
     args = parser.parse_args()
 
     patients = load_patients(args.data_dir)
-    _, splits, _ = load_folds(args.folds_path, regime=args.regime)
+    _, splits, subject_map = load_folds(args.folds_path, regime=args.regime)
     out_dir = args.output_dir or f"runs/central_{args.model}_{args.optimizer}"
     _, payload = train_central_model(
         patients=patients,
@@ -374,6 +411,7 @@ def main():
         pos_weight=args.pos_weight,
         seed=args.seed,
         output_dir=out_dir,
+        subject_map=subject_map,
     )
     print(
         f"model={args.model} val_score={payload['val_selection_score']:.3f} "

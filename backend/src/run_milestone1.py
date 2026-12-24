@@ -22,6 +22,7 @@ from .evaluate import (
     compute_classification_report,
     summarize_across_folds,
     tune_threshold,
+    within_recording_aucs,
 )
 from .preprocess import (
     SAMPLE_RATE,
@@ -533,6 +534,16 @@ def _evaluate_regime_logreg(
         )
         rate = apnea_rate_summary(te_probs, quality_ok=te_q, threshold=op["threshold"])
 
+        # Per-recording outputs for within-recording ROC-AUC / PR-AUC (both classes).
+        rec_outputs = {}
+        for rid in parts["test"]:
+            r_win, r_y, r_q = patients[rid]
+            r_feats = np.stack([extract_window_features(w, SAMPLE_RATE) for w in r_win])
+            r_p = clf.predict_proba(scaler.transform(r_feats))[:, 1]
+            rec_outputs[rid] = (r_y, r_p, np.asarray(r_q, dtype=bool))
+        within_filt = within_recording_aucs(rec_outputs, quality_filtered=True)
+        within_all = within_recording_aucs(rec_outputs, quality_filtered=False)
+
         fold_filtered.append(filtered_metrics)
         fold_all.append(all_metrics)
         per_clinic[clinic_name] = {
@@ -542,13 +553,17 @@ def _evaluate_regime_logreg(
             "apnea_minutes_per_hour": rate["apnea_minutes_per_hour"],
             "test_quality_filtered": filtered_metrics,
             "test_all_minutes": all_metrics,
+            "within_recording_quality_filtered": within_filt,
+            "within_recording_all_minutes": within_all,
         }
         print(
-            f"  {clinic_name}: coverage(tr/va/te)="
-            f"{coverage['train_pct']}/{coverage['val_pct']}/{coverage['test_pct']}% "
-            f"thr={op['threshold']} "
-            f"f1_filtered={filtered_metrics['f1']} f1_all={all_metrics['f1']} "
-            f"apnea_min_per_hr={rate['apnea_minutes_per_hour']}"
+            f"  {clinic_name}: cov={coverage['train_pct']}/{coverage['val_pct']}/"
+            f"{coverage['test_pct']}% thr={op['threshold']} "
+            f"pooled(roc={filtered_metrics['roc_auc']}, pr={filtered_metrics['pr_auc']}) "
+            f"within_rec(roc={within_filt['roc_auc_mean']}, "
+            f"pr={within_filt['pr_auc_mean']}, "
+            f"n={within_filt['n_recordings_both_classes']}) "
+            f"f1_filt={filtered_metrics['f1']} f1_all={all_metrics['f1']}"
         )
 
     return {

@@ -12,22 +12,19 @@ from sklearn.model_selection import GroupKFold
 SAMPLE_RATE = 100
 WINDOW_SAMPLES = 60 * SAMPLE_RATE  # 6,000 samples per 1-minute window
 
-# Record-to-subject mapping for PhysioNet Apnea-ECG v1.0.0 (35 labeled training
-# records: a01-a20, b01-b05, c01-c10 from ~32 distinct subjects).
-# NOTE: Verify against official PhysioNet Apnea-ECG metadata (age, sex, height,
-# weight) before publishing benchmark numbers. Group any ambiguous records under
-# a shared subject ID so the same person cannot appear in multiple splits.
-RECORD_TO_SUBJECT: dict[str, str] = {
-    **{f"a{i:02d}": f"subj_a{i:02d}" for i in range(1, 21)},
-    **{f"b{i:02d}": f"subj_b{i:02d}" for i in range(1, 6)},
-    **{f"c{i:02d}": f"subj_c{i:02d}" for i in range(1, 11)},
-}
-
 
 def get_subject_id(record_id: str, subject_map: dict[str, str] | None = None) -> str:
-    """Resolve a recording ID to its subject ID using RECORD_TO_SUBJECT."""
-    mapping = RECORD_TO_SUBJECT if subject_map is None else subject_map
-    return mapping.get(record_id, record_id)
+    """Resolve record_id using an explicit canonical subject_map (no fallback)."""
+    if subject_map is None:
+        raise ValueError(
+            "subject_map is required; load it from results/subject_map.json "
+            "or results/folds.json (identity fallback has been removed)."
+        )
+    if record_id not in subject_map:
+        raise KeyError(
+            f"record_id {record_id!r} missing from canonical subject_map"
+        )
+    return subject_map[record_id]
 
 
 def record_group(record_id: str) -> str:

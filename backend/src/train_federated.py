@@ -15,7 +15,11 @@ try:
     from .evaluate import (
         compute_classification_report,
         disaggregated_report,
+        per_recording_apnea_rate_report,
+        record_prevalence_oracle_baseline,
         tune_threshold,
+        within_record_topk_report,
+        within_recording_selection_score,
     )
     from .models import DP_SCOPE_MESSAGE, MODEL_CLASSES, build_model
     from .preprocess import split_clinics
@@ -29,17 +33,20 @@ try:
         predict_recordings,
         save_run,
         select_device,
-        selection_score,
     )
 except ImportError:
     from evaluate import (
         compute_classification_report,
         disaggregated_report,
+        per_recording_apnea_rate_report,
+        record_prevalence_oracle_baseline,
         tune_threshold,
+        within_record_topk_report,
+        within_recording_selection_score,
     )
     from models import DP_SCOPE_MESSAGE, MODEL_CLASSES, build_model
     from preprocess import split_clinics
-    from splits import DEFAULT_FOLDS_PATH, load_folds
+    from splits import load_folds
     from train_central import (
         combine_patients,
         compute_pos_weight,
@@ -49,7 +56,6 @@ except ImportError:
         predict_recordings,
         save_run,
         select_device,
-        selection_score,
     )
 
 STRATEGIES = (
@@ -71,6 +77,8 @@ class _ClientRuntime:
     model: nn.Module
     optimizer: torch.optim.Optimizer
     loader: DataLoader[Any]
+    criterion: nn.Module
+    pos_weight: float
     privacy_engine: Any = None
 
 
@@ -165,6 +173,7 @@ def run_federated_training(
     device=None,
     output_dir="",
     clinics=None,
+    subject_map=None,
 ):
     """Compare centralized, local_only, fedavg, fedprox, and fedavg_personalized.
 
@@ -187,8 +196,19 @@ def run_federated_training(
     clinic_splits = (
         clinics
         if clinics is not None
-        else split_clinics(list(patients.keys()), clinic_count=client_count, seed=seed)
+        else split_clinics(
+            list(patients.keys()),
+            clinic_count=client_count,
+            seed=seed,
+            subject_map=subject_map,
+        )
     )
+    active_subject_map = subject_map
+    if active_subject_map is None:
+        raise ValueError(
+            "subject_map is required; load it from results/subject_map.json "
+            "or results/folds.json."
+        )
     clinic_map = {
         rid: name
         for name, parts in clinic_splits.items()
@@ -200,16 +220,13 @@ def run_federated_training(
     test_ids = [r for p in clinic_splits.values() for r in p["test"]]
 
     global_model = build_model(model_name, use_dp=effective_dp).to(device)
-    pooled_train_data = combine_patients(patients, train_ids, temporal=temporal)
-    pos_weight = compute_pos_weight(pooled_train_data, device)
-    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
-
     val_loader = DataLoader(
         combine_patients(patients, val_ids, temporal=temporal), batch_size=batch_size
     )
 
     if strategy == "centralized":
         pooled_data = combine_patients(patients, train_ids, temporal=temporal)
+        pw = compute_pos_weight(pooled_data, device)
         pooled_loader = DataLoader(pooled_data, batch_size=batch_size, shuffle=True)
         opt = torch.optim.Adam(global_model.parameters(), lr=learning_rate)
         runtimes = [
@@ -222,17 +239,31 @@ def run_federated_training(
                 model=global_model,
                 optimizer=opt,
                 loader=pooled_loader,
+                criterion=nn.BCEWithLogitsLoss(pos_weight=pw),
+                pos_weight=float(pw.item()),
             )
         ]
     else:
         # One persistent PrivacyEngine/accountant per clinic across ALL rounds.
+        # Compute pos_weight per client (never pooled across clinics); fix to 1.0
+        # under DP so raw client label counts never leak outside DP accounting.
         runtimes = []
+        if effective_dp:
+            print(
+                "pos_weight: fixed to 1.0 under DP (avoids leaking client label counts "
+                "outside DP accounting)",
+                flush=True,
+            )
         for name, parts in sorted(clinic_splits.items()):
             local_model = build_model(model_name, use_dp=effective_dp).to(device)
             optimizer: torch.optim.Optimizer = torch.optim.Adam(
                 local_model.parameters(), lr=learning_rate
             )
             local_data = combine_patients(patients, parts["train"], temporal=temporal)
+            if effective_dp:
+                client_pw = torch.tensor(1.0, dtype=torch.float32, device=device)
+            else:
+                client_pw = compute_pos_weight(local_data, device)
             loader: DataLoader[Any] = DataLoader(
                 local_data, batch_size=batch_size, shuffle=True
             )
@@ -262,6 +293,8 @@ def run_federated_training(
                     model=local_model,
                     optimizer=optimizer,
                     loader=loader,
+                    criterion=nn.BCEWithLogitsLoss(pos_weight=client_pw),
+                    pos_weight=float(client_pw.item()),
                     privacy_engine=privacy_engine,
                 )
             )
@@ -295,7 +328,7 @@ def run_federated_training(
 
             exec_steps, skipped = _train_local_epochs(
                 rt,
-                criterion=criterion,
+                criterion=rt.criterion,
                 local_epochs=local_epochs,
                 device=device,
                 mu=effective_mu,
@@ -333,16 +366,23 @@ def run_federated_training(
                 average_state_dicts(client_states, client_sizes)
             )
 
-        # Select best checkpoint strictly on VALIDATION data (never on test data).
+        # Select checkpoint strictly on mean WITHIN-RECORDING ROC-AUC on val
+        # (recordings with >=30 apnea min; pooled ROC-AUC kept strictly for reporting).
         val_y, val_p = predict(global_model, val_loader, device)
         val_report = compute_classification_report(val_y, val_p)
-        val_score = selection_score(val_report)
+        val_recs_round = predict_recordings(
+            global_model, patients, val_ids, device, batch_size, temporal=temporal
+        )
+        val_score, val_within_sel = within_recording_selection_score(
+            val_recs_round, min_apnea_minutes=30, quality_filtered=True
+        )
         overall_epsilon = max(client_epsilons.values()) if client_epsilons else None
 
         history.append(
             {
                 "round": round_idx,
                 "val": val_report,
+                "val_within_recording": val_within_sel,
                 "val_selection_score": val_score,
                 "privacy": {
                     "dp_enabled": effective_dp,
@@ -375,6 +415,8 @@ def run_federated_training(
 
     # Select, threshold, and evaluate the EXACT same model(s) that are tested.
     val_rec_outputs: dict[str, Any] = {}
+    saved_state: Any = best_state
+    reported_best_round = best_round
     if strategy == "fedavg_personalized":
         privacy_status = (
             "non-private (post-DP local fine-tuning)"
@@ -383,6 +425,7 @@ def run_federated_training(
         )
         print(f"privacy_status: {privacy_status}", flush=True)
         rec_outputs = {}
+        pers_states: dict[str, dict[str, torch.Tensor]] = {}
         for rt in runtimes:
             head_model = build_model(model_name, use_dp=effective_dp).to(device)
             head_model.load_state_dict(best_state)
@@ -405,8 +448,11 @@ def run_federated_training(
                 model=head_model,
                 optimizer=head_opt,
                 loader=clinic_loader,
+                criterion=rt.criterion,
+                pos_weight=rt.pos_weight,
             )
-            _train_local_epochs(head_rt, criterion, local_epochs, device)
+            _train_local_epochs(head_rt, rt.criterion, local_epochs, device)
+            pers_states[rt.name] = copy.deepcopy(head_model.state_dict())
             val_rec_outputs.update(
                 predict_recordings(
                     head_model,
@@ -438,11 +484,16 @@ def run_federated_training(
             for v in np.asarray(prbs)[np.asarray(q, dtype=bool)]
         ]
         op = tune_threshold(all_val_y, all_val_p)
+        saved_state = pers_states
     elif strategy == "local_only":
         privacy_status = "non-private"
+        # Save and report the EXACT final local clinic models (never averaged state).
+        reported_best_round = rounds
         rec_outputs = {}
+        local_states: dict[str, dict[str, torch.Tensor]] = {}
         for rt in runtimes:
             local_eval_model = _unwrap_module(rt.model)
+            local_states[rt.name] = copy.deepcopy(local_eval_model.state_dict())
             val_rec_outputs.update(
                 predict_recordings(
                     local_eval_model,
@@ -474,6 +525,7 @@ def run_federated_training(
             for v in np.asarray(prbs)[np.asarray(q, dtype=bool)]
         ]
         op = tune_threshold(all_val_y, all_val_p)
+        saved_state = local_states
     else:
         privacy_status = "window-level DP-SGD" if effective_dp else "non-private"
         val_y, val_p = predict(global_model, val_loader, device)
@@ -482,8 +534,12 @@ def run_federated_training(
             global_model, patients, test_ids, device, batch_size, temporal=temporal
         )
 
+    thr = op["threshold"] if op["threshold"] is not None else 0.5
     disagg = disaggregated_report(
-        rec_outputs, clinic_map=clinic_map, threshold=op["threshold"]
+        rec_outputs,
+        clinic_map=clinic_map,
+        subject_map=active_subject_map,
+        threshold=thr,
     )
     final_privacy = {
         **(history[-1]["privacy"] if history else {}),
@@ -497,7 +553,7 @@ def run_federated_training(
         "local_epochs": local_epochs,
         "batch_size": batch_size,
         "learning_rate": learning_rate,
-        "pos_weight": float(pos_weight.item()),
+        "pos_weight_per_client": {rt.name: rt.pos_weight for rt in runtimes},
         "mu": effective_mu,
         "use_dp": effective_dp,
         "secure_mode": secure_mode if effective_dp else False,
@@ -515,18 +571,28 @@ def run_federated_training(
         "dp_scope": DP_SCOPE_MESSAGE if effective_dp else "none (non-DP)",
         "privacy_status": privacy_status,
         "secure_mode": secure_mode if effective_dp else False,
-        "best_round": best_round,
+        "best_round": reported_best_round,
+        "selection_metric": "mean_within_recording_roc_auc_min30_apnea",
         "val_selection_score": best_val_score,
         "validation_operating_point": op,
         "coverage_pct": disagg["overall"]["coverage_pct"],
         "test": disagg["overall"]["quality_filtered"],
         "test_all_minutes": disagg["overall"]["all_minutes"],
+        "test_per_recording_rates": per_recording_apnea_rate_report(
+            rec_outputs, threshold=thr
+        ),
+        "test_record_prevalence_oracle": record_prevalence_oracle_baseline(
+            rec_outputs, quality_filtered=True
+        ),
+        "test_within_record_topk": within_record_topk_report(
+            rec_outputs, top_k_pct=20.0, quality_filtered=True
+        ),
         "disaggregated": disagg,
         "privacy": final_privacy,
         "history": history,
     }
     if output_dir:
-        save_run(output_dir, config, metrics_payload, best_state)
+        save_run(output_dir, config, metrics_payload, saved_state)
         print(f"saved_run={output_dir}")
 
     return global_model, metrics_payload
@@ -545,6 +611,7 @@ def run_dp_sweep(
     secure_mode=False,
     seed=42,
     clinics=None,
+    subject_map=None,
     output_dir="",
     plot_path="results/privacy_vs_utility.png",
 ):
@@ -568,6 +635,7 @@ def run_dp_sweep(
             secure_mode=secure_mode,
             seed=seed,
             clinics=clinics,
+            subject_map=subject_map,
             output_dir=run_dir,
         )
         sweep_results.append(
@@ -618,7 +686,7 @@ def main():
     args = parser.parse_args()
 
     patients = load_patients(args.data_dir)
-    clinic_splits, _, _ = load_folds(args.folds_path, regime=args.regime)
+    clinic_splits, _, subject_map = load_folds(args.folds_path, regime=args.regime)
     if args.noise_multipliers is not None:
         sweep = run_dp_sweep(
             patients=patients,
@@ -633,6 +701,7 @@ def main():
             secure_mode=args.secure_mode,
             seed=args.seed,
             clinics=clinic_splits,
+            subject_map=subject_map,
             output_dir=args.output_dir or "runs/dp_sweep",
             plot_path=args.plot_out,
         )
@@ -658,6 +727,7 @@ def main():
         seed=args.seed,
         output_dir=out_dir,
         clinics=clinic_splits,
+        subject_map=subject_map,
     )
 
 

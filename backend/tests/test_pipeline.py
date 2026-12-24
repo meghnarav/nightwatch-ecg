@@ -17,9 +17,14 @@ from opacus.layers import DPLSTM
 from src.baseline_hrv import extract_window_features, run_hrv_group_kfold
 from src.evaluate import (
     apnea_rate_summary,
+    build_data_manifest,
     compute_classification_report,
     disaggregated_report,
+    per_recording_apnea_rate_report,
+    record_prevalence_oracle_baseline,
     tune_threshold,
+    within_record_topk_report,
+    within_recording_selection_score,
 )
 from src.models import (
     DP_SCOPE_MESSAGE,
@@ -136,6 +141,7 @@ def test_apnea_rate_and_undefined_recall_disaggregation():
             "c01": ([0, 0, 0, 0], [0.1, 0.2, 0.1, 0.3], [True, True, True, True]),
         },
         clinic_map={"a01": "clinic_1", "c01": "clinic_2"},
+        subject_map={"a01": "s1", "c01": "s2"},
     )
     assert "group_a" in disagg["by_record_group"]
     assert "group_c" in disagg["by_record_group"]
@@ -143,6 +149,50 @@ def test_apnea_rate_and_undefined_recall_disaggregation():
     assert "quality_filtered" in disagg["overall"]
     assert "all_minutes" in disagg["overall"]
     assert disagg["overall"]["n_subjects"] == 2
+
+
+def test_oracle_topk_per_record_and_manifest(tmp_path):
+    recs = {
+        "a01": (
+            [1] * 35 + [0] * 15,
+            [0.8] * 30 + [0.3] * 5 + [0.2] * 15,
+            [True] * 50,
+        ),
+        "c01": ([0] * 48 + [1] * 2, [0.1] * 48 + [0.6] * 2, [True] * 49 + [False]),
+    }
+    oracle = record_prevalence_oracle_baseline(recs, quality_filtered=True)
+    assert oracle["uses_ecg"] is False
+    assert oracle["within_recording_roc_auc"] == pytest.approx(0.5, abs=1e-6)
+    assert oracle["pooled_roc_auc"] > 0.8
+
+    score, meta = within_recording_selection_score(recs, min_apnea_minutes=30)
+    assert meta["n_recordings_both_classes"] == 1
+    assert score > 0.8
+
+    rates = per_recording_apnea_rate_report(recs, threshold=0.5)
+    assert "c01" in rates and "all_minutes" in rates["c01"]
+    assert rates["c01"]["rejected_apnea_minutes"] == 1
+    assert rates["c01"]["apnea_minutes_total"] == 2
+
+    topk = within_record_topk_report(recs, top_k_pct=20.0)
+    assert topk["rule"] == "top_20_pct_per_recording"
+    assert "a01" in topk["by_recording"] and "c01" in topk["by_recording"]
+
+    patients = {
+        "b03": (
+            np.zeros((4, WINDOW_SAMPLES), dtype=np.float32),
+            np.array([1, 1, 0, 0]),
+            np.array([True, False, True, True]),
+        )
+    }
+    out = tmp_path / "data_manifest.json"
+    manifest = build_data_manifest(patients, output_path=str(out))
+    assert out.exists()
+    b03 = manifest["records"]["b03"]
+    assert b03["apnea_minutes_total"] == 2
+    assert b03["rejected_apnea_minutes"] == 1
+    assert b03["apnea_pct_accepted"] == pytest.approx(33.33, abs=0.01)
+    assert "apnea_pct" not in b03
 
 
 # Gate 4: 1-epoch smoke test for cnn, bilstm, and temporal_context (with & without DP).
@@ -246,14 +296,18 @@ def test_hrv_baseline_and_temporal_windows():
     assert ctx.shape == (3, 5, WINDOW_SAMPLES)
 
     patients = _synthetic_patients(count=9, minutes=4)
-    clinics = split_clinics(list(patients.keys()), clinic_count=3, seed=42)
-    cv = run_hrv_group_kfold(patients, clinic_splits=clinics)
+    smap = {r: r for r in patients}
+    clinics = split_clinics(
+        list(patients.keys()), clinic_count=3, seed=42, subject_map=smap
+    )
+    cv = run_hrv_group_kfold(patients, clinic_splits=clinics, subject_map=smap)
     assert len(cv["folds"]) == 3
     assert "summary_quality_filtered" in cv and "summary_all_minutes" in cv
 
 
 def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
     patients = _synthetic_patients(count=9, minutes=4)
+    smap = {r: r for r in patients}
     _, payload = run_federated_training(
         patients=patients,
         model_name="cnn",
@@ -268,6 +322,7 @@ def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
         delta=1e-5,
         seed=42,
         output_dir=str(tmp_path),
+        subject_map=smap,
     )
     assert payload["dp_scope"] == DP_SCOPE_MESSAGE
     assert payload["secure_mode"] is False
@@ -301,6 +356,7 @@ def test_federated_dp_scope_secure_mode_and_sweep(tmp_path):
         noise_multipliers=(0.0, 1.0),
         rounds=1,
         batch_size=2,
+        subject_map=smap,
         plot_path=str(plot_path),
     )
     assert len(sweep) == 2

@@ -128,14 +128,265 @@ def _dual_quality_metrics(labels, probs, quality_ok, threshold):
     }
 
 
+def within_recording_aucs(
+    recording_outputs,
+    quality_filtered: bool = True,
+    min_apnea_minutes: int = 0,
+) -> dict[str, Any]:
+    """Average ROC-AUC and PR-AUC across recordings with both classes.
+
+    When min_apnea_minutes > 0, restricts to recordings with at least that many
+    positive apnea minutes (falling back to all both-class recordings if none qualify).
+    """
+    roc_vals: list[float] = []
+    pr_vals: list[float] = []
+    all_roc: list[float] = []
+    all_pr: list[float] = []
+    for labels, probs, quality_ok in recording_outputs.values():
+        y_arr = np.asarray(labels, dtype=int)
+        p_arr = np.asarray(probs, dtype=float)
+        if quality_filtered:
+            mask = np.asarray(quality_ok, dtype=bool)
+            y_arr, p_arr = y_arr[mask], p_arr[mask]
+        if len(np.unique(y_arr)) < 2:
+            continue
+        roc = float(roc_auc_score(y_arr, p_arr))
+        pr = float(average_precision_score(y_arr, p_arr))
+        all_roc.append(roc)
+        all_pr.append(pr)
+        if int((y_arr == 1).sum()) >= min_apnea_minutes:
+            roc_vals.append(roc)
+            pr_vals.append(pr)
+
+    used_roc = roc_vals if roc_vals else all_roc
+    used_pr = pr_vals if pr_vals else all_pr
+    used_fallback = bool(min_apnea_minutes > 0 and not roc_vals and all_roc)
+    return {
+        "n_recordings_both_classes": len(used_roc),
+        "min_apnea_minutes": min_apnea_minutes,
+        "used_fallback_all_both_classes": used_fallback,
+        "roc_auc_mean": round(float(np.mean(used_roc)), 4) if used_roc else None,
+        "pr_auc_mean": round(float(np.mean(used_pr)), 4) if used_pr else None,
+    }
+
+
+def within_recording_selection_score(
+    recording_outputs,
+    min_apnea_minutes: int = 30,
+    quality_filtered: bool = True,
+) -> tuple[float, dict[str, Any]]:
+    """Checkpoint selection metric: mean within-recording ROC-AUC (>=30 apnea min).
+
+    Falls back to PR-AUC if ROC-AUC is unavailable, and never uses pooled ROC-AUC
+    for checkpoint selection.
+    """
+    summary = within_recording_aucs(
+        recording_outputs,
+        quality_filtered=quality_filtered,
+        min_apnea_minutes=min_apnea_minutes,
+    )
+    if summary["roc_auc_mean"] is not None:
+        return float(summary["roc_auc_mean"]), summary
+    if summary["pr_auc_mean"] is not None:
+        return float(summary["pr_auc_mean"]), summary
+    return 0.0, summary
+
+
+def record_prevalence_oracle_baseline(
+    recording_outputs, quality_filtered: bool = True
+) -> dict[str, Any]:
+    """Oracle baseline scoring every minute with its recording's true apnea rate.
+
+    Uses zero ECG signal; within-recording ROC-AUC is 0.500 (constant score per
+    recording) by definition, exposing inter-recording severity confounding in
+    pooled metrics.
+    """
+    all_y: list[int] = []
+    oracle_p: list[float] = []
+    within_roc: list[float] = []
+    within_pr: list[float] = []
+
+    for labels, _probs, quality_ok in recording_outputs.values():
+        y_arr = np.asarray(labels, dtype=int)
+        if quality_filtered:
+            mask = np.asarray(quality_ok, dtype=bool)
+            y_arr = y_arr[mask]
+        if len(y_arr) == 0:
+            continue
+        prev = float(np.mean(y_arr))
+        const_p = np.full(len(y_arr), prev, dtype=float)
+        all_y.extend(y_arr.tolist())
+        oracle_p.extend(const_p.tolist())
+        if len(np.unique(y_arr)) == 2:
+            within_roc.append(float(roc_auc_score(y_arr, const_p)))
+            within_pr.append(float(average_precision_score(y_arr, const_p)))
+
+    has_both = len(np.unique(all_y)) == 2 if all_y else False
+    return {
+        "name": "record_prevalence_oracle",
+        "uses_ecg": False,
+        "pooled_roc_auc": round(float(roc_auc_score(all_y, oracle_p)), 4)
+        if has_both
+        else None,
+        "pooled_pr_auc": round(float(average_precision_score(all_y, oracle_p)), 4)
+        if has_both
+        else None,
+        "within_recording_roc_auc": round(float(np.mean(within_roc)), 4)
+        if within_roc
+        else None,
+        "within_recording_pr_auc": round(float(np.mean(within_pr)), 4)
+        if within_pr
+        else None,
+        "n_recordings_both_classes": len(within_roc),
+    }
+
+
+def per_recording_apnea_rate_report(
+    recording_outputs, threshold: float = 0.5
+) -> dict[str, Any]:
+    """Per-recording predicted vs true apnea minutes/hr, explicitly including c records."""
+    rows: dict[str, Any] = {}
+    for rid, (labels, probs, quality_ok) in sorted(recording_outputs.items()):
+        y_arr = np.asarray(labels, dtype=int)
+        p_arr = np.asarray(probs, dtype=float)
+        mask = np.asarray(quality_ok, dtype=bool)
+        pred_rate = apnea_rate_summary(p_arr, quality_ok=mask, threshold=threshold)
+        true_filt = apnea_rate_summary(
+            y_arr.astype(float), quality_ok=mask, threshold=0.5
+        )
+        true_all = apnea_rate_summary(
+            y_arr.astype(float),
+            quality_ok=np.ones(len(y_arr), dtype=bool),
+            threshold=0.5,
+        )
+        apnea_total = int((y_arr == 1).sum())
+        rejected_apnea = int(((y_arr == 1) & (~mask)).sum())
+        accepted_total = int(mask.sum())
+        accepted_apnea = int(((y_arr == 1) & mask).sum())
+        apnea_pct_accepted = (
+            round(accepted_apnea / accepted_total * 100.0, 2)
+            if accepted_total > 0
+            else None
+        )
+        rows[str(rid)] = {
+            "record_group": record_group(str(rid)),
+            "coverage_pct": pred_rate["coverage_pct"],
+            "apnea_minutes_total": apnea_total,
+            "rejected_apnea_minutes": rejected_apnea,
+            "apnea_pct_accepted": apnea_pct_accepted,
+            "predicted_apnea_minutes_per_hour": pred_rate["apnea_minutes_per_hour"],
+            "true_apnea_minutes_per_hour_filtered": true_filt["apnea_minutes_per_hour"],
+            "true_apnea_minutes_per_hour_all": true_all["apnea_minutes_per_hour"],
+            "quality_filtered": compute_classification_report(
+                y_arr[mask], p_arr[mask], threshold=threshold
+            ),
+            "all_minutes": compute_classification_report(
+                y_arr, p_arr, threshold=threshold
+            ),
+        }
+    return rows
+
+
+def within_record_topk_report(
+    recording_outputs,
+    top_k_pct: float = 20.0,
+    quality_filtered: bool = True,
+) -> dict[str, Any]:
+    """Evaluate a per-recording relative top-k% rule alongside pooled thresholding."""
+    all_y: list[int] = []
+    all_pred: list[int] = []
+    per_rec: dict[str, Any] = {}
+    frac = max(0.0, min(1.0, top_k_pct / 100.0))
+
+    for rid, (labels, probs, quality_ok) in sorted(recording_outputs.items()):
+        y_arr = np.asarray(labels, dtype=int)
+        p_arr = np.asarray(probs, dtype=float)
+        if quality_filtered:
+            mask = np.asarray(quality_ok, dtype=bool)
+            y_arr, p_arr = y_arr[mask], p_arr[mask]
+        if len(y_arr) == 0:
+            continue
+        k = max(1, round(len(p_arr) * frac))
+        cutoff = float(np.sort(p_arr)[-k])
+        preds = (p_arr >= cutoff).astype(int)
+        all_y.extend(y_arr.tolist())
+        all_pred.extend(preds.tolist())
+        per_rec[str(rid)] = {
+            "top_k_pct": top_k_pct,
+            "record_cutoff": round(cutoff, 4),
+            "flagged_minutes": int(preds.sum()),
+            "metrics": compute_classification_report(y_arr, preds.astype(float), 0.5),
+        }
+
+    return {
+        "rule": f"top_{top_k_pct:g}_pct_per_recording",
+        "overall": compute_classification_report(
+            all_y, np.asarray(all_pred, dtype=float), 0.5
+        ),
+        "by_recording": per_rec,
+    }
+
+
+def build_data_manifest(
+    patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    output_path: str | None = None,
+) -> dict[str, Any]:
+    """Build per-record manifest with apnea_pct_accepted and rejected_apnea_minutes."""
+    import json
+    from pathlib import Path
+
+    records: dict[str, Any] = {}
+    for rid in sorted(patients.keys()):
+        windows, labels, quality = patients[rid]
+        y_arr = np.asarray(labels, dtype=int)
+        q_arr = np.asarray(quality, dtype=bool)
+        total = len(windows)
+        accepted = int(q_arr.sum())
+        rejected = total - accepted
+        apnea_total = int((y_arr == 1).sum())
+        apnea_accepted = int(((y_arr == 1) & q_arr).sum())
+        rejected_apnea = apnea_total - apnea_accepted
+        records[rid] = {
+            "record_group": record_group(rid),
+            "total_minutes": total,
+            "accepted_minutes": accepted,
+            "rejected_minutes": rejected,
+            "coverage_pct": round((accepted / total * 100.0) if total > 0 else 0.0, 2),
+            "apnea_minutes_total": apnea_total,
+            "rejected_apnea_minutes": rejected_apnea,
+            "apnea_pct_accepted": round(
+                (apnea_accepted / accepted * 100.0) if accepted > 0 else 0.0, 2
+            ),
+        }
+    manifest = {
+        "n_records": len(records),
+        "quality_gate_caveat": (
+            "b03 drops ~58 of 440 windows under the quality gate, including ~42 "
+            "apnea minutes, reducing its accepted apnea rate from ~16.5% to ~8.1%."
+        ),
+        "records": records,
+    }
+    if output_path is not None:
+        out = Path(output_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(manifest, indent=2))
+    return manifest
+
+
 def disaggregated_report(
     recording_outputs, clinic_map=None, subject_map=None, threshold=0.5
 ) -> dict[str, Any]:
     """Break down metrics overall, by clinic, by a/b/c record group, and by subject.
 
+    Requires an explicit canonical subject_map (from results/subject_map.json).
     Every subgroup includes n_subjects, quality coverage (%), and metrics BOTH
     with rejected minutes excluded (quality_filtered) and included (all_minutes).
     """
+    if subject_map is None:
+        raise ValueError(
+            "subject_map is required for disaggregated_report; pass the canonical "
+            "mapping loaded from results/subject_map.json."
+        )
     if not recording_outputs:
         empty = _dual_quality_metrics([], [], [], threshold)
         return {

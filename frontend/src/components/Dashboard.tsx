@@ -126,7 +126,7 @@ export function Dashboard() {
 
   const handleExportJson = useCallback(() => {
     if (!result) return;
-    if (apiOnline && jobId && jobId !== "offline-preview") {
+    if (apiOnline && jobId) {
       window.location.href = `${API_BASE}/api/v1/jobs/${jobId}/export`;
       return;
     }

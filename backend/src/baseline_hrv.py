@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import find_peaks
+import wfdb.processing as wp
 from scipy.stats import kurtosis, skew
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
@@ -54,16 +54,25 @@ def extract_window_features(window, sample_rate=SAMPLE_RATE):
     skew_val = float(skew(w)) if std > 1e-8 else 0.0
     kurt_val = float(kurtosis(w)) if std > 1e-8 else 0.0
 
-    prominence = max(0.5 * std, 0.25)
-    peaks, _ = find_peaks(w, distance=int(0.3 * sample_rate), prominence=prominence)
+    try:
+        peaks = wp.xqrs_detect(signal=w, fs=sample_rate, verbose=False)
+    except Exception:
+        peaks = np.asarray([], dtype=int)
     peak_count = float(len(peaks))
-    if len(peaks) >= 2:
+    if len(peaks) >= 3:
         rr_sec = np.diff(peaks) / float(sample_rate)
         rr_mean = float(np.mean(rr_sec))
         sdnn = float(np.std(rr_sec))
         rr_diff = np.diff(rr_sec)
         rmssd = float(np.sqrt(np.mean(rr_diff**2))) if len(rr_diff) > 0 else 0.0
         pnn50 = float(np.mean(np.abs(rr_diff) > 0.05)) if len(rr_diff) > 0 else 0.0
+        bpm = 60.0 / rr_mean if rr_mean > 0 else 0.0
+    elif len(peaks) == 2:
+        rr_sec = np.diff(peaks) / float(sample_rate)
+        rr_mean = float(np.mean(rr_sec))
+        sdnn = 0.0
+        rmssd = 0.0
+        pnn50 = 0.0
         bpm = 60.0 / rr_mean if rr_mean > 0 else 0.0
     else:
         rr_mean = sdnn = rmssd = pnn50 = bpm = 0.0
@@ -114,10 +123,12 @@ def _predict_recordings(clf, scaler, patients, record_ids):
     return outputs
 
 
-def run_hrv_group_kfold(patients, clinic_splits):
+def run_hrv_group_kfold(patients, clinic_splits, subject_map):
     """Run LogisticRegression baseline on canonical clinic splits (no fallback)."""
     if not clinic_splits:
         raise ValueError("clinic_splits loaded from canonical folds.json is required")
+    if subject_map is None:
+        raise ValueError("canonical subject_map from results/subject_map.json required")
     fold_filtered, fold_all, folds = [], [], []
     for fold_idx, (clinic_name, parts) in enumerate(
         sorted(clinic_splits.items()), start=1
@@ -130,7 +141,7 @@ def run_hrv_group_kfold(patients, clinic_splits):
         )
         clf.fit(scaler.fit_transform(x_train), y_train)
         rec_out = _predict_recordings(clf, scaler, patients, test_ids)
-        disagg = disaggregated_report(rec_out, threshold=0.5)
+        disagg = disaggregated_report(rec_out, subject_map=subject_map, threshold=0.5)
         fold_filtered.append(disagg["overall"]["quality_filtered"])
         fold_all.append(disagg["overall"]["all_minutes"])
         folds.append(
@@ -160,7 +171,7 @@ def train_hrv_baseline(
     regime="balanced",
 ):
     patients = load_patients(data_dir)
-    clinic_splits, splits, _ = load_folds(folds_path, regime=regime)
+    clinic_splits, splits, subject_map = load_folds(folds_path, regime=regime)
 
     x_train, y_train = _extract_split(patients, splits["train"])
     x_val, y_val = _extract_split(patients, splits["val"])
@@ -172,8 +183,12 @@ def train_hrv_baseline(
     val_probs = clf.predict_proba(scaler.transform(x_val))[:, 1]
     op = tune_threshold(y_val, val_probs)
     rec_outputs = _predict_recordings(clf, scaler, patients, splits["test"])
-    disagg = disaggregated_report(rec_outputs, threshold=op["threshold"])
-    cv_results = run_hrv_group_kfold(patients, clinic_splits=clinic_splits)
+    disagg = disaggregated_report(
+        rec_outputs, subject_map=subject_map, threshold=op["threshold"]
+    )
+    cv_results = run_hrv_group_kfold(
+        patients, clinic_splits=clinic_splits, subject_map=subject_map
+    )
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)

@@ -64,10 +64,12 @@ def main():
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    clinic_splits, splits, _ = load_folds(args.folds_path, regime=args.regime)
+    clinic_splits, splits, subject_map = load_folds(args.folds_path, regime=args.regime)
 
     # 1. HRV baseline on the exact same canonical folds.
-    hrv = run_hrv_group_kfold(patients, clinic_splits=clinic_splits)
+    hrv = run_hrv_group_kfold(
+        patients, clinic_splits=clinic_splits, subject_map=subject_map
+    )
 
     # 2. Centralized comparison: pick the single best model STRICTLY on validation.
     central_comparison = {}
@@ -82,6 +84,7 @@ def main():
             batch_size=args.batch_size,
             seed=args.seeds[0],
             output_dir=str(out / f"central_{model_name}"),
+            subject_map=subject_map,
         )
         central_comparison[model_name] = {
             "val_selection_score": payload["val_selection_score"],
@@ -110,6 +113,7 @@ def main():
                 batch_size=args.batch_size,
                 seed=seed,
                 clinics=clinic_splits,
+                subject_map=subject_map,
                 output_dir=str(out / f"{strategy}_seed_{seed}"),
             )
             filtered_runs.append(payload["test"])
@@ -131,6 +135,7 @@ def main():
         secure_mode=args.secure_mode,
         seed=args.seeds[0],
         clinics=clinic_splits,
+        subject_map=subject_map,
         output_dir=str(out / "dp_sweep"),
         plot_path=str(plot_path),
     )

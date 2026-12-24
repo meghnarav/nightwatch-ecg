@@ -130,3 +130,18 @@ def test_run_milestone1_synthetic_writes_artifacts(tmp_path):
     serialized = json.dumps(saved)
     assert "ahi_score" not in serialized
     assert '"severity"' not in serialized
+
+
+def test_committed_folds_have_zero_suspected_subject_overlap():
+    from pathlib import Path
+
+    folds_path = Path("results/folds.json")
+    smap_path = Path("results/subject_map.json")
+    if not folds_path.exists() or not smap_path.exists():
+        pytest.skip("results/folds.json or results/subject_map.json not generated")
+    folds_data = json.loads(folds_path.read_text())
+    smap_data = json.loads(smap_path.read_text())
+    rts = smap_data["record_to_subject"]
+    assert folds_data["record_to_subject"] == rts
+    for regime in ("balanced", "skewed"):
+        assert_zero_leakage(folds_data["regimes"][regime], rts)

@@ -1,0 +1,356 @@
+{
+  "n_records": 35,
+  "quality_gate_caveat": "b03 drops ~58 of 440 windows under the quality gate, including ~42 apnea minutes, reducing its accepted apnea rate from ~16.5% to ~8.1%.",
+  "records": {
+    "a01": {
+      "record_group": "group_a",
+      "total_minutes": 489,
+      "accepted_minutes": 489,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 470,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 96.11
+    },
+    "a02": {
+      "record_group": "group_a",
+      "total_minutes": 528,
+      "accepted_minutes": 522,
+      "rejected_minutes": 6,
+      "coverage_pct": 98.86,
+      "apnea_minutes_total": 420,
+      "rejected_apnea_minutes": 4,
+      "apnea_pct_accepted": 79.69
+    },
+    "a03": {
+      "record_group": "group_a",
+      "total_minutes": 519,
+      "accepted_minutes": 518,
+      "rejected_minutes": 1,
+      "coverage_pct": 99.81,
+      "apnea_minutes_total": 246,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 47.49
+    },
+    "a04": {
+      "record_group": "group_a",
+      "total_minutes": 492,
+      "accepted_minutes": 487,
+      "rejected_minutes": 5,
+      "coverage_pct": 98.98,
+      "apnea_minutes_total": 453,
+      "rejected_apnea_minutes": 1,
+      "apnea_pct_accepted": 92.81
+    },
+    "a05": {
+      "record_group": "group_a",
+      "total_minutes": 453,
+      "accepted_minutes": 453,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 276,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 60.93
+    },
+    "a06": {
+      "record_group": "group_a",
+      "total_minutes": 509,
+      "accepted_minutes": 507,
+      "rejected_minutes": 2,
+      "coverage_pct": 99.61,
+      "apnea_minutes_total": 206,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 40.63
+    },
+    "a07": {
+      "record_group": "group_a",
+      "total_minutes": 510,
+      "accepted_minutes": 510,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 321,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 62.94
+    },
+    "a08": {
+      "record_group": "group_a",
+      "total_minutes": 500,
+      "accepted_minutes": 500,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 189,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 37.8
+    },
+    "a09": {
+      "record_group": "group_a",
+      "total_minutes": 495,
+      "accepted_minutes": 479,
+      "rejected_minutes": 16,
+      "coverage_pct": 96.77,
+      "apnea_minutes_total": 381,
+      "rejected_apnea_minutes": 12,
+      "apnea_pct_accepted": 77.04
+    },
+    "a10": {
+      "record_group": "group_a",
+      "total_minutes": 516,
+      "accepted_minutes": 516,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 99,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 19.19
+    },
+    "a11": {
+      "record_group": "group_a",
+      "total_minutes": 466,
+      "accepted_minutes": 464,
+      "rejected_minutes": 2,
+      "coverage_pct": 99.57,
+      "apnea_minutes_total": 222,
+      "rejected_apnea_minutes": 2,
+      "apnea_pct_accepted": 47.41
+    },
+    "a12": {
+      "record_group": "group_a",
+      "total_minutes": 577,
+      "accepted_minutes": 557,
+      "rejected_minutes": 20,
+      "coverage_pct": 96.53,
+      "apnea_minutes_total": 534,
+      "rejected_apnea_minutes": 15,
+      "apnea_pct_accepted": 93.18
+    },
+    "a13": {
+      "record_group": "group_a",
+      "total_minutes": 494,
+      "accepted_minutes": 494,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 243,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 49.19
+    },
+    "a14": {
+      "record_group": "group_a",
+      "total_minutes": 509,
+      "accepted_minutes": 509,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 383,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 75.25
+    },
+    "a15": {
+      "record_group": "group_a",
+      "total_minutes": 509,
+      "accepted_minutes": 507,
+      "rejected_minutes": 2,
+      "coverage_pct": 99.61,
+      "apnea_minutes_total": 368,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 72.58
+    },
+    "a16": {
+      "record_group": "group_a",
+      "total_minutes": 481,
+      "accepted_minutes": 481,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 320,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 66.53
+    },
+    "a17": {
+      "record_group": "group_a",
+      "total_minutes": 484,
+      "accepted_minutes": 465,
+      "rejected_minutes": 19,
+      "coverage_pct": 96.07,
+      "apnea_minutes_total": 158,
+      "rejected_apnea_minutes": 5,
+      "apnea_pct_accepted": 32.9
+    },
+    "a18": {
+      "record_group": "group_a",
+      "total_minutes": 489,
+      "accepted_minutes": 457,
+      "rejected_minutes": 32,
+      "coverage_pct": 93.46,
+      "apnea_minutes_total": 438,
+      "rejected_apnea_minutes": 24,
+      "apnea_pct_accepted": 90.59
+    },
+    "a19": {
+      "record_group": "group_a",
+      "total_minutes": 502,
+      "accepted_minutes": 502,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 205,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 40.84
+    },
+    "a20": {
+      "record_group": "group_a",
+      "total_minutes": 510,
+      "accepted_minutes": 509,
+      "rejected_minutes": 1,
+      "coverage_pct": 99.8,
+      "apnea_minutes_total": 315,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 61.89
+    },
+    "b01": {
+      "record_group": "group_b",
+      "total_minutes": 486,
+      "accepted_minutes": 484,
+      "rejected_minutes": 2,
+      "coverage_pct": 99.59,
+      "apnea_minutes_total": 19,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 3.93
+    },
+    "b02": {
+      "record_group": "group_b",
+      "total_minutes": 517,
+      "accepted_minutes": 517,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 93,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 17.99
+    },
+    "b03": {
+      "record_group": "group_b",
+      "total_minutes": 440,
+      "accepted_minutes": 382,
+      "rejected_minutes": 58,
+      "coverage_pct": 86.82,
+      "apnea_minutes_total": 73,
+      "rejected_apnea_minutes": 42,
+      "apnea_pct_accepted": 8.12
+    },
+    "b04": {
+      "record_group": "group_b",
+      "total_minutes": 428,
+      "accepted_minutes": 402,
+      "rejected_minutes": 26,
+      "coverage_pct": 93.93,
+      "apnea_minutes_total": 10,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 2.49
+    },
+    "b05": {
+      "record_group": "group_b",
+      "total_minutes": 432,
+      "accepted_minutes": 386,
+      "rejected_minutes": 46,
+      "coverage_pct": 89.35,
+      "apnea_minutes_total": 57,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 14.77
+    },
+    "c01": {
+      "record_group": "group_c",
+      "total_minutes": 483,
+      "accepted_minutes": 476,
+      "rejected_minutes": 7,
+      "coverage_pct": 98.55,
+      "apnea_minutes_total": 0,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.0
+    },
+    "c02": {
+      "record_group": "group_c",
+      "total_minutes": 501,
+      "accepted_minutes": 488,
+      "rejected_minutes": 13,
+      "coverage_pct": 97.41,
+      "apnea_minutes_total": 1,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.2
+    },
+    "c03": {
+      "record_group": "group_c",
+      "total_minutes": 453,
+      "accepted_minutes": 453,
+      "rejected_minutes": 0,
+      "coverage_pct": 100.0,
+      "apnea_minutes_total": 0,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.0
+    },
+    "c04": {
+      "record_group": "group_c",
+      "total_minutes": 481,
+      "accepted_minutes": 472,
+      "rejected_minutes": 9,
+      "coverage_pct": 98.13,
+      "apnea_minutes_total": 0,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.0
+    },
+    "c05": {
+      "record_group": "group_c",
+      "total_minutes": 465,
+      "accepted_minutes": 458,
+      "rejected_minutes": 7,
+      "coverage_pct": 98.49,
+      "apnea_minutes_total": 3,
+      "rejected_apnea_minutes": 1,
+      "apnea_pct_accepted": 0.44
+    },
+    "c06": {
+      "record_group": "group_c",
+      "total_minutes": 467,
+      "accepted_minutes": 459,
+      "rejected_minutes": 8,
+      "coverage_pct": 98.29,
+      "apnea_minutes_total": 1,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.22
+    },
+    "c07": {
+      "record_group": "group_c",
+      "total_minutes": 428,
+      "accepted_minutes": 426,
+      "rejected_minutes": 2,
+      "coverage_pct": 99.53,
+      "apnea_minutes_total": 4,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.94
+    },
+    "c08": {
+      "record_group": "group_c",
+      "total_minutes": 513,
+      "accepted_minutes": 487,
+      "rejected_minutes": 26,
+      "coverage_pct": 94.93,
+      "apnea_minutes_total": 0,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.0
+    },
+    "c09": {
+      "record_group": "group_c",
+      "total_minutes": 467,
+      "accepted_minutes": 458,
+      "rejected_minutes": 9,
+      "coverage_pct": 98.07,
+      "apnea_minutes_total": 2,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.44
+    },
+    "c10": {
+      "record_group": "group_c",
+      "total_minutes": 430,
+      "accepted_minutes": 418,
+      "rejected_minutes": 12,
+      "coverage_pct": 97.21,
+      "apnea_minutes_total": 1,
+      "rejected_apnea_minutes": 0,
+      "apnea_pct_accepted": 0.24
+    }
+  }
+}
