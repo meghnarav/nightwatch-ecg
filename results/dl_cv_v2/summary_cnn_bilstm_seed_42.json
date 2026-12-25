@@ -1,0 +1,63 @@
+{
+  "model": "cnn_bilstm",
+  "seed": 42,
+  "n_folds_completed": 6,
+  "n_folds_expected": 6,
+  "within_record_auc": {
+    "mean": 0.6964,
+    "std": 0.0984,
+    "n": 6
+  },
+  "within_record_pr_auc": {
+    "mean": 0.534,
+    "std": 0.1954,
+    "n": 6
+  },
+  "within_record_auc_all_minutes": {
+    "mean": 0.6941,
+    "std": 0.1009,
+    "n": 6
+  },
+  "ahi_mae": {
+    "mean": 20.3415,
+    "std": 5.9703,
+    "n": 6
+  },
+  "pooled": {
+    "roc_auc": {
+      "mean": 0.5891,
+      "std": 0.1416,
+      "n": 6
+    },
+    "pr_auc": {
+      "mean": 0.4811,
+      "std": 0.2356,
+      "n": 6
+    },
+    "f1": {
+      "mean": 0.3663,
+      "std": 0.2505,
+      "n": 6
+    },
+    "sensitivity": {
+      "mean": 0.3833,
+      "std": 0.3045,
+      "n": 6
+    },
+    "specificity": {
+      "mean": 0.6935,
+      "std": 0.2233,
+      "n": 6
+    },
+    "accuracy": {
+      "mean": 0.6365,
+      "std": 0.1054,
+      "n": 6
+    }
+  },
+  "test_prevalence_mean": {
+    "mean": 0.3611,
+    "std": 0.1628,
+    "n": 6
+  }
+}

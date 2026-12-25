@@ -24,15 +24,19 @@ flowchart LR
 
 ## 6-Fold Subject-Grouped CV Results (`dl-rebuild`, seed=42)
 
-Stratified across 24 suspected subject groups (`6` folds × `4` test groups, zero suspected-subject overlap; mean ± std across `n=6` folds). Numbers pulled directly from `results/dl_cv/summary_*_seed_42.json`:
+Stratified across 24 suspected subject groups (`6` folds × `4` test groups, zero suspected-subject overlap; mean ± std across `n=6` folds). Numbers pulled directly from `results/dl_cv/summary_*_seed_42.json` (Round 1) and `results/dl_cv_v2/summary_*_seed_42.json` (Round 2, commit `4cd5413`):
 
-| Model | `within_record_auc` | `within_record_pr_auc` | `ahi_mae` (min/hr) | Pooled `roc_auc` | Pooled `f1` | Pooled `sensitivity` | Pooled `specificity` | Pooled `accuracy` |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `rr_baseline` (RR + EDR LogReg) | 0.7169 ± 0.0646 | 0.5295 ± 0.1651 | 23.5255 ± 13.1154 | **0.7250 ± 0.0966** | **0.5476 ± 0.1318** | **0.7900 ± 0.1651** | 0.4919 ± 0.2905 | 0.5532 ± 0.1825 |
-| `resnet1d` (1-min raw ECG) | 0.6968 ± 0.0751 | **0.5460 ± 0.1768** | **17.6660 ± 2.7516** | 0.6557 ± 0.1142 | 0.4258 ± 0.2869 | 0.5185 ± 0.3556 | 0.6155 ± 0.2561 | 0.6608 ± 0.0682 |
-| `cnn_bilstm` (5-min context) | **0.7282 ± 0.1037** | 0.5412 ± 0.2041 | 18.8828 ± 5.4778 | 0.6590 ± 0.1133 | 0.4632 ± 0.2370 | 0.5395 ± 0.3151 | **0.6724 ± 0.2414** | **0.6659 ± 0.0831** |
+| Model | Round | `within_record_auc` | `within_record_pr_auc` | `ahi_mae` (min/hr) | Pooled `roc_auc` | Pooled `f1` | Pooled `sensitivity` | Pooled `specificity` | Pooled `accuracy` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `rr_baseline` (RR + EDR LogReg) | R1 | 0.7169 ± 0.0646 | 0.5295 ± 0.1651 | 23.5255 ± 13.1154 | **0.7250 ± 0.0966** | **0.5476 ± 0.1318** | **0.7900 ± 0.1651** | 0.4919 ± 0.2905 | 0.5532 ± 0.1825 |
+| `resnet1d` (1-min raw ECG) | R1 | 0.6968 ± 0.0751 | 0.5460 ± 0.1768 | **17.6660 ± 2.7516** | 0.6557 ± 0.1142 | 0.4258 ± 0.2869 | 0.5185 ± 0.3556 | 0.6155 ± 0.2561 | 0.6608 ± 0.0682 |
+| `resnet1d` (1-min raw ECG) | R2 | **0.7288 ± 0.0839** | **0.5696 ± 0.1663** | 21.4160 ± 7.2655 | 0.5978 ± 0.1383 | 0.3808 ± 0.2813 | 0.4600 ± 0.3564 | 0.6087 ± 0.2789 | 0.6120 ± 0.1260 |
+| `cnn_bilstm` (5-min context) | R1 | 0.7282 ± 0.1037 | 0.5412 ± 0.2041 | 18.8828 ± 5.4778 | 0.6590 ± 0.1133 | 0.4632 ± 0.2370 | 0.5395 ± 0.3151 | 0.6724 ± 0.2414 | **0.6659 ± 0.0831** |
+| `cnn_bilstm` (5-min context) | R2 | 0.6964 ± 0.0984 | 0.5340 ± 0.1954 | 20.3415 ± 5.9703 | 0.5891 ± 0.1416 | 0.3663 ± 0.2505 | 0.3833 ± 0.3045 | **0.6935 ± 0.2233** | 0.6365 ± 0.1054 |
 
-**Key findings:** The 5-minute context `cnn_bilstm` achieves the highest `within_record_auc` (`0.7282 ± 0.1037`), outperforming both `rr_baseline` (`0.7169`) and single-minute `resnet1d` (`0.6968`). Both deep learning models substantially reduce `ahi_mae` and fold-to-fold variance compared to `rr_baseline` (`17.67 ± 2.75` and `18.88 ± 5.48` vs. `23.53 ± 13.12` min/hr). However, `rr_baseline` remains stronger on pooled ROC-AUC (`0.7250`) and F1 (`0.5476`) under strict subject-grouped splits, reflecting cross-recording calibration shifts across subjects.
+**Round 2 flags:** `--lr 3e-4 --weight-decay 1e-2 --dropout 0.3 --scheduler cosine --per-record-norm --augment`.
+
+**Key findings:** Round 2 regularization, per-record normalization, and augmentation lifted `resnet1d` substantially on within-recording ranking (`within_record_auc` `0.6968 → 0.7288`, `within_record_pr_auc` `0.5460 → 0.5696`), peaking later instead of overfitting at epochs 1–8. The same stronger regularization slightly underfit `cnn_bilstm` (`within_record_auc` `0.7282 → 0.6964`). Both DL architectures still beat `rr_baseline` on `ahi_mae` and fold-to-fold variance, while `rr_baseline` remained strongest on pooled ROC-AUC (`0.7250`) and F1 (`0.5476`) under strict subject-grouped splits.
 
 ![1D Grad-CAM for ResNet1D (Fold 1)](results/dl_cv/gradcam_resnet1d_fold1.png)
 
