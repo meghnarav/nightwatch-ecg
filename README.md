@@ -22,6 +22,20 @@ flowchart LR
   API --> UI["Next.js One-Page Light-Mode Demo"]
 ```
 
+## 6-Fold Subject-Grouped CV Results (`dl-rebuild`, seed=42)
+
+Stratified across 24 suspected subject groups (`6` folds × `4` test groups, zero suspected-subject overlap; mean ± std across `n=6` folds). Numbers pulled directly from `results/dl_cv/summary_*_seed_42.json`:
+
+| Model | `within_record_auc` | `within_record_pr_auc` | `ahi_mae` (min/hr) | Pooled `roc_auc` | Pooled `f1` | Pooled `sensitivity` | Pooled `specificity` | Pooled `accuracy` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `rr_baseline` (RR + EDR LogReg) | 0.7169 ± 0.0646 | 0.5295 ± 0.1651 | 23.5255 ± 13.1154 | **0.7250 ± 0.0966** | **0.5476 ± 0.1318** | **0.7900 ± 0.1651** | 0.4919 ± 0.2905 | 0.5532 ± 0.1825 |
+| `resnet1d` (1-min raw ECG) | 0.6968 ± 0.0751 | **0.5460 ± 0.1768** | **17.6660 ± 2.7516** | 0.6557 ± 0.1142 | 0.4258 ± 0.2869 | 0.5185 ± 0.3556 | 0.6155 ± 0.2561 | 0.6608 ± 0.0682 |
+| `cnn_bilstm` (5-min context) | **0.7282 ± 0.1037** | 0.5412 ± 0.2041 | 18.8828 ± 5.4778 | 0.6590 ± 0.1133 | 0.4632 ± 0.2370 | 0.5395 ± 0.3151 | **0.6724 ± 0.2414** | **0.6659 ± 0.0831** |
+
+**Key findings:** The 5-minute context `cnn_bilstm` achieves the highest `within_record_auc` (`0.7282 ± 0.1037`), outperforming both `rr_baseline` (`0.7169`) and single-minute `resnet1d` (`0.6968`). Both deep learning models substantially reduce `ahi_mae` and fold-to-fold variance compared to `rr_baseline` (`17.67 ± 2.75` and `18.88 ± 5.48` vs. `23.53 ± 13.12` min/hr). However, `rr_baseline` remains stronger on pooled ROC-AUC (`0.7250`) and F1 (`0.5476`) under strict subject-grouped splits, reflecting cross-recording calibration shifts across subjects.
+
+![1D Grad-CAM for ResNet1D (Fold 1)](results/dl_cv/gradcam_resnet1d_fold1.png)
+
 ## Experimental Setup
 
 All numbers below come strictly from `results/subject_map.json`, `results/folds.json`, `results/milestone1_logreg.json`, and `results/experiments_clean/summary.json`:

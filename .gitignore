@@ -5,6 +5,9 @@ data/raw/
 data/processed/
 runs/
 *.npy
+*.npz
+results/**/*.pt
+results/**/*.npz
 *.db
 *.log
 node_modules/

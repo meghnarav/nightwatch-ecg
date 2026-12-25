@@ -1,0 +1,63 @@
+{
+  "model": "rr_baseline",
+  "seed": 42,
+  "n_folds_completed": 6,
+  "n_folds_expected": 6,
+  "within_record_auc": {
+    "mean": 0.7169,
+    "std": 0.0646,
+    "n": 6
+  },
+  "within_record_pr_auc": {
+    "mean": 0.5295,
+    "std": 0.1651,
+    "n": 6
+  },
+  "within_record_auc_all_minutes": {
+    "mean": 0.7106,
+    "std": 0.0701,
+    "n": 6
+  },
+  "ahi_mae": {
+    "mean": 23.5255,
+    "std": 13.1154,
+    "n": 6
+  },
+  "pooled": {
+    "roc_auc": {
+      "mean": 0.725,
+      "std": 0.0966,
+      "n": 6
+    },
+    "pr_auc": {
+      "mean": 0.5566,
+      "std": 0.2107,
+      "n": 6
+    },
+    "f1": {
+      "mean": 0.5476,
+      "std": 0.1318,
+      "n": 6
+    },
+    "sensitivity": {
+      "mean": 0.79,
+      "std": 0.1651,
+      "n": 6
+    },
+    "specificity": {
+      "mean": 0.4919,
+      "std": 0.2905,
+      "n": 6
+    },
+    "accuracy": {
+      "mean": 0.5532,
+      "std": 0.1825,
+      "n": 6
+    }
+  },
+  "test_prevalence_mean": {
+    "mean": 0.3611,
+    "std": 0.1628,
+    "n": 6
+  }
+}

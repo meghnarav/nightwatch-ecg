@@ -1,0 +1,63 @@
+{
+  "model": "resnet1d",
+  "seed": 42,
+  "n_folds_completed": 6,
+  "n_folds_expected": 6,
+  "within_record_auc": {
+    "mean": 0.6968,
+    "std": 0.0751,
+    "n": 6
+  },
+  "within_record_pr_auc": {
+    "mean": 0.546,
+    "std": 0.1768,
+    "n": 6
+  },
+  "within_record_auc_all_minutes": {
+    "mean": 0.6955,
+    "std": 0.0724,
+    "n": 6
+  },
+  "ahi_mae": {
+    "mean": 17.666,
+    "std": 2.7516,
+    "n": 6
+  },
+  "pooled": {
+    "roc_auc": {
+      "mean": 0.6557,
+      "std": 0.1142,
+      "n": 6
+    },
+    "pr_auc": {
+      "mean": 0.5249,
+      "std": 0.2523,
+      "n": 6
+    },
+    "f1": {
+      "mean": 0.4258,
+      "std": 0.2869,
+      "n": 6
+    },
+    "sensitivity": {
+      "mean": 0.5185,
+      "std": 0.3556,
+      "n": 6
+    },
+    "specificity": {
+      "mean": 0.6155,
+      "std": 0.2561,
+      "n": 6
+    },
+    "accuracy": {
+      "mean": 0.6608,
+      "std": 0.0682,
+      "n": 6
+    }
+  },
+  "test_prevalence_mean": {
+    "mean": 0.3611,
+    "std": 0.1628,
+    "n": 6
+  }
+}
