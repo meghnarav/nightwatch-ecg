@@ -1,4 +1,4 @@
-"""3-tier model comparison: RR+EDR baseline, ResNet1D, and 5-min CNN-BiLSTM."""
+"""3-tier model comparison: RR+EDR baseline, ResNet1D, and context CNN-BiLSTM."""
 
 from __future__ import annotations
 
@@ -22,6 +22,9 @@ def build_context_windows(windows: np.ndarray, half_context: int = 2) -> np.ndar
     """Build (N, 2*half_context+1, L) context windows within a single recording.
 
     Zero-pads at recording boundaries so minutes never leak across recordings.
+    Memory note: for 5-min context (half_context=2) at L=6000 float32, each
+    sample takes ~120 KB (~55 MB per 480-minute recording; ~2 GB for 35 records
+    if materialized simultaneously).
     """
     arr = np.asarray(windows, dtype=np.float32)
     n, length = arr.shape
@@ -38,8 +41,11 @@ def build_context_windows(windows: np.ndarray, half_context: int = 2) -> np.ndar
 def _band_power(sig: np.ndarray, fs: float, low: float, high: float) -> float:
     if len(sig) < 8 or float(np.std(sig)) < 1e-8:
         return 0.0
-    nperseg = min(len(sig), 64)
-    freqs, psd = welch(sig, fs=fs, nperseg=nperseg)
+    # Use full-window nperseg and >=512 nfft (df <= 0.0078 Hz at 4 Hz) so the
+    # 0.01-0.04 Hz cyclic variation of heart rate (CVHR / VLF) band is resolved.
+    nperseg = min(len(sig), 256)
+    nfft = max(512, nperseg)
+    freqs, psd = welch(sig, fs=fs, nperseg=nperseg, nfft=nfft)
     mask = (freqs >= low) & (freqs <= high)
     if not np.any(mask):
         return 0.0
@@ -90,6 +96,7 @@ def extract_rr_edr_features(
 
         t_rr = (peaks[1:] + peaks[:-1]) / (2.0 * float(sample_rate))
         rr_uniform = np.interp(t_grid, t_rr, rr)
+        vlf_pwr = _band_power(rr_uniform, fs=4.0, low=0.01, high=0.04)
         lf_pwr = _band_power(rr_uniform, fs=4.0, low=0.04, high=0.15)
         hf_pwr = _band_power(rr_uniform, fs=4.0, low=0.15, high=0.4)
         lf_hf = float(lf_pwr / (hf_pwr + 1e-8))
@@ -104,11 +111,11 @@ def extract_rr_edr_features(
         edr_std = float(np.std(r_amps))
         edr_range = float(np.max(r_amps) - np.min(r_amps))
         edr_iqr = edr_range
-        edr_resp_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
+        edr_resp_pwr = vlf_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
     else:
         rr_mean = rr_std = rmssd = pnn50 = rr_min = rr_max = rr_iqr = bpm = 0.0
         edr_mean = edr_std = edr_range = edr_iqr = 0.0
-        edr_resp_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
+        edr_resp_pwr = vlf_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
 
     return np.asarray(
         [
@@ -130,6 +137,7 @@ def extract_rr_edr_features(
             edr_range,
             edr_iqr,
             edr_resp_pwr,
+            vlf_pwr,
             lf_pwr,
             hf_pwr,
             lf_hf,
@@ -138,15 +146,35 @@ def extract_rr_edr_features(
     )
 
 
+def _stack_feature_context(feats: np.ndarray, context_minutes: int) -> np.ndarray:
+    """Concatenate neighbor-minute feature vectors within one recording."""
+    if context_minutes <= 1:
+        return feats
+    half = context_minutes // 2
+    n, d = feats.shape
+    out = np.zeros((n, (2 * half + 1) * d), dtype=np.float32)
+    for i in range(n):
+        for offset in range(-half, half + 1):
+            src = i + offset
+            if 0 <= src < n:
+                start = (offset + half) * d
+                out[i, start : start + d] = feats[src]
+    return out
+
+
 def _extract_records(
     patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
     record_ids: list[str],
     sample_rate: int = 100,
     only_quality_ok: bool = False,
+    context_minutes: int = 1,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     xs, ys, rids, qs = [], [], [], []
     for rid in record_ids:
         windows, labels, quality = patients[rid]
+        feats = np.stack([extract_rr_edr_features(w, sample_rate) for w in windows])
+        if context_minutes > 1:
+            feats = _stack_feature_context(feats, context_minutes)
         mask = (
             np.asarray(quality, dtype=bool)
             if only_quality_ok
@@ -154,12 +182,9 @@ def _extract_records(
         )
         if not np.any(mask):
             continue
-        feats = np.stack(
-            [extract_rr_edr_features(w, sample_rate) for w in windows[mask]]
-        )
-        xs.append(feats)
+        xs.append(feats[mask])
         ys.append(np.asarray(labels[mask], dtype=int))
-        rids.append(np.full(int(mask.sum()), str(rid), dtype=object))
+        rids.append(np.full(int(mask.sum()), rid, dtype=object))
         qs.append(np.asarray(quality[mask], dtype=bool))
     return (
         np.concatenate(xs),
@@ -176,14 +201,19 @@ def fit_predict_rr_baseline(
     test_ids: list[str],
     seed: int = 42,
     c_grid: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0),
+    context_minutes: int = 1,
+    min_apnea_minutes: int = 30,
+    record_to_subject: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Properly scaled & regularized RR+EDR LogisticRegression selected on val AUC."""
-    x_tr, y_tr, _, _ = _extract_records(patients, train_ids, only_quality_ok=True)
+    """Scaled & regularized RR+EDR LogisticRegression selected on val within AUC."""
+    x_tr, y_tr, _, _ = _extract_records(
+        patients, train_ids, only_quality_ok=True, context_minutes=context_minutes
+    )
     x_va, y_va, rid_va, q_va = _extract_records(
-        patients, val_ids, only_quality_ok=False
+        patients, val_ids, only_quality_ok=False, context_minutes=context_minutes
     )
     x_te, y_te, rid_te, q_te = _extract_records(
-        patients, test_ids, only_quality_ok=False
+        patients, test_ids, only_quality_ok=False, context_minutes=context_minutes
     )
 
     scaler = StandardScaler()
@@ -202,9 +232,14 @@ def fit_predict_rr_baseline(
         )
         clf.fit(x_tr_s, y_tr)
         va_p = clf.predict_proba(x_va_s)[:, 1]
-        auc = within_record_auc(y_va, va_p, rid_va, quality_ok=q_va)[
-            "within_record_auc"
-        ]
+        auc = within_record_auc(
+            y_va,
+            va_p,
+            rid_va,
+            quality_ok=q_va,
+            min_apnea_minutes=min_apnea_minutes,
+            record_to_subject=record_to_subject,
+        )["within_record_auc"]
         score = float(auc) if auc is not None else -1.0
         if score > best_auc or best_clf is None:
             best_auc = score
@@ -220,6 +255,7 @@ def fit_predict_rr_baseline(
         "y_prob": te_p,
         "record_ids": rid_te,
         "quality_ok": q_te,
+        "context_minutes": context_minutes,
         "val_within_record_auc": best_auc if best_auc >= 0 else None,
         "threshold": thr,
         "best_c": best_c,
@@ -269,7 +305,6 @@ class ResNet1D(nn.Module):
         self.block1 = _ResBlock1D(32, 64, stride=2)
         self.block2 = _ResBlock1D(64, 128, stride=2)
         self.block3 = _ResBlock1D(128, 128, stride=2)
-        # Exposed for 1D Grad-CAM hook targeting.
         self.target_layer = self.block3.conv2
         self.head = nn.Sequential(
             nn.Linear(256, 64),
@@ -291,7 +326,7 @@ class ResNet1D(nn.Module):
 
 
 class CNNBiLSTM(nn.Module):
-    """1D-CNN feature extractor + BiLSTM over 5-minute context windows (B, 5, 6000)."""
+    """1D-CNN feature extractor + BiLSTM over context windows (B, T, 6000)."""
 
     def __init__(self, embed_dim: int = 128, hidden_dim: int = 64, dropout: float = 0.3):
         super().__init__()

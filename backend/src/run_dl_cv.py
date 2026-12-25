@@ -1,4 +1,4 @@
-"""Resumable pure-DL stratified 6-fold CV runner (no FedAvg, no Opacus)."""
+"""Resumable v3 pure-DL stratified 6-fold CV runner (no FedAvg, no Opacus)."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ try:
         build_stratified_cv_folds,
         load_subject_clusters,
         print_fold_summary,
+        save_cv_folds,
     )
 except ImportError:
     from metrics import evaluate_predictions, tune_threshold, within_record_auc
@@ -44,7 +45,28 @@ except ImportError:
         build_stratified_cv_folds,
         load_subject_clusters,
         print_fold_summary,
+        save_cv_folds,
     )
+
+_RESUME_KEYS = (
+    "model",
+    "fold",
+    "n_folds",
+    "seed",
+    "split_seed",
+    "epochs",
+    "batch_size",
+    "lr",
+    "weight_decay",
+    "dropout",
+    "scheduler",
+    "per_record_norm",
+    "augment",
+    "patience",
+    "context_minutes",
+    "min_apnea_minutes",
+    "data_manifest_sha256",
+)
 
 
 def _json_safe(obj: Any) -> Any:
@@ -91,7 +113,12 @@ def _select_device() -> torch.device:
 def normalize_per_record(
     patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
 ) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Independently z-score each recording to zero mean / unit std."""
+    """Independently z-score each recording to zero mean / unit std.
+
+    Note: `backend/src/preprocess.py` already applies per-recording z-scoring
+    across accepted windows, so `--per-record-norm` is normally redundant on
+    outputs from `preprocess.py` and only changes un-normalized inputs.
+    """
     out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
     for rid, (windows, labels, quality) in patients.items():
         ref = windows[quality] if np.any(quality) else windows
@@ -103,23 +130,25 @@ def normalize_per_record(
 
 
 def augment_ecg_batch(bx: torch.Tensor) -> torch.Tensor:
-    """Apply lightweight, physiologically safe train-only ECG augmentations."""
+    """Lightweight train-only ECG augmentations (per-sample except time jitter).
+
+    Amplitude scaling, Gaussian noise, DC offset, and slow baseline wander are
+    sampled per item in the batch; circular time jitter (`torch.roll`) applies
+    one shared shift across the entire batch (`[-10, 10]` samples).
+    """
     bsz = bx.shape[0]
     length = bx.shape[-1]
     device = bx.device
     view_shape = (bsz,) + (1,) * (bx.ndim - 1)
 
-    # 1. Random amplitude scaling in [0.85, 1.15].
     scale = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(0.85, 1.15)
     aug = bx * scale
 
-    # 2. Additive Gaussian noise with std in [0.02, 0.05].
     noise_std = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(
         0.02, 0.05
     )
     aug = aug + torch.randn_like(aug) * noise_std
 
-    # 3. Mild DC offset + slow sinusoidal baseline wander (0.05–0.3 Hz).
     dc = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(-0.1, 0.1)
     t = torch.linspace(0.0, length / 100.0, length, device=device, dtype=bx.dtype)
     freq = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(0.05, 0.3)
@@ -130,7 +159,7 @@ def augment_ecg_batch(bx: torch.Tensor) -> torch.Tensor:
     wander = amp * torch.sin(2.0 * math.pi * freq * t + phase)
     aug = aug + dc + wander
 
-    # 4. Small circular time jitter ([-10, 10] samples) per window.
+    # Shared per-batch circular time jitter in [-10, 10] samples.
     shift = int(torch.randint(-10, 11, (1,)).item())
     if shift != 0:
         aug = torch.roll(aug, shifts=shift, dims=-1)
@@ -163,16 +192,33 @@ def load_processed_records(
     return patients
 
 
+def _train_mean_apnea_min_per_hr(
+    patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    train_ids: list[str],
+) -> float:
+    rates: list[float] = []
+    for rid in train_ids:
+        _, labels, quality = patients[rid]
+        mask = np.asarray(quality, dtype=bool)
+        yr = np.asarray(labels[mask], dtype=int)
+        hours = len(yr) / 60.0
+        if hours > 0:
+            rates.append(float(yr.sum() / hours))
+    return float(np.mean(rates)) if rates else 0.0
+
+
 def _assemble_split(
     patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
     record_ids: list[str],
-    context: bool,
+    context_minutes: int,
     only_quality_ok: bool,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     xs, ys, rids, qs = [], [], [], []
+    half = context_minutes // 2
+    use_3d = context_minutes > 1
     for rid in record_ids:
         windows, labels, quality = patients[rid]
-        feats = build_context_windows(windows, half_context=2) if context else windows
+        feats = build_context_windows(windows, half_context=half) if use_3d else windows
         mask = quality if only_quality_ok else np.ones(len(windows), dtype=bool)
         if not np.any(mask):
             continue
@@ -204,9 +250,20 @@ def _predict_dl(
     return np.concatenate(probs).astype(np.float64)
 
 
-def _is_fold_complete(run_dir: Path) -> bool:
+def _is_fold_complete(
+    run_dir: Path, expected_config: dict[str, Any] | None = None
+) -> bool:
+    """Return True only when all artifacts exist AND saved config.json matches."""
     required = ("metrics.json", "predictions.npz", "config.json", "best_model.pt")
-    return all((run_dir / name).is_file() for name in required)
+    if not all((run_dir / name).is_file() for name in required):
+        return False
+    if expected_config is None:
+        return True
+    try:
+        saved = json.loads((run_dir / "config.json").read_text())
+    except Exception:
+        return False
+    return all(saved.get(k) == expected_config.get(k) for k in _RESUME_KEYS)
 
 
 def _save_fold_artifacts(
@@ -246,20 +303,35 @@ def _train_dl_fold(
     dropout: float = 0.3,
     scheduler_name: str = "cosine",
     augment: bool = False,
-) -> tuple[dict[str, Any], np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    context_minutes: int | None = None,
+    min_apnea_minutes: int = 30,
+    record_to_subject: dict[str, str] | None = None,
+) -> tuple[
+    dict[str, Any], np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any]
+]:
     torch.manual_seed(seed)
     np.random.seed(seed)
-    use_context = model_name == "cnn_bilstm"
+    ctx_min = (
+        context_minutes
+        if context_minutes is not None
+        else (5 if model_name == "cnn_bilstm" else 1)
+    )
+    dl_ctx = ctx_min if model_name == "cnn_bilstm" else 1
 
     x_tr, y_tr, _, _ = _assemble_split(
-        patients, fold["train_records"], context=use_context, only_quality_ok=True
+        patients, fold["train_records"], context_minutes=dl_ctx, only_quality_ok=True
     )
     x_va, y_va, rid_va, q_va = _assemble_split(
-        patients, fold["val_records"], context=use_context, only_quality_ok=False
+        patients, fold["val_records"], context_minutes=dl_ctx, only_quality_ok=False
     )
     x_te, y_te, rid_te, q_te = _assemble_split(
-        patients, fold["test_records"], context=use_context, only_quality_ok=False
+        patients, fold["test_records"], context_minutes=dl_ctx, only_quality_ok=False
     )
+
+    if model_name == "cnn_bilstm" and x_tr.ndim == 2:
+        x_tr = x_tr[:, np.newaxis, :]
+        x_va = x_va[:, np.newaxis, :]
+        x_te = x_te[:, np.newaxis, :]
 
     train_ds = TensorDataset(
         torch.from_numpy(x_tr).float(), torch.from_numpy(y_tr).float()
@@ -310,7 +382,14 @@ def _train_dl_fold(
         train_loss = loss_sum / max(len(train_ds), 1)
 
         va_p = _predict_dl(model, x_va, device, batch_size=max(batch_size, 64))
-        va_within = within_record_auc(y_va, va_p, rid_va, quality_ok=q_va)
+        va_within = within_record_auc(
+            y_va,
+            va_p,
+            rid_va,
+            quality_ok=q_va,
+            min_apnea_minutes=min_apnea_minutes,
+            record_to_subject=record_to_subject,
+        )
         val_auc = va_within["within_record_auc"]
         score = float(val_auc) if val_auc is not None else -1.0
         elapsed = time.perf_counter() - t0
@@ -345,7 +424,17 @@ def _train_dl_fold(
     va_p_best = _predict_dl(model, x_va, device, batch_size=max(batch_size, 64))
     thr = tune_threshold(y_va[q_va], va_p_best[q_va], metric="f1")
     te_p = _predict_dl(model, x_te, device, batch_size=max(batch_size, 64))
-    metrics = evaluate_predictions(y_te, te_p, rid_te, threshold=thr, quality_ok=q_te)
+    train_mean_rate = _train_mean_apnea_min_per_hr(patients, fold["train_records"])
+    metrics = evaluate_predictions(
+        y_te,
+        te_p,
+        rid_te,
+        threshold=thr,
+        quality_ok=q_te,
+        min_apnea_minutes=min_apnea_minutes,
+        record_to_subject=record_to_subject,
+        train_mean_apnea_min_per_hr=train_mean_rate,
+    )
     metrics["best_epoch"] = best_epoch
     metrics["val_within_record_auc"] = best_val_auc if best_val_auc >= 0 else None
     metrics["history"] = history
@@ -357,14 +446,21 @@ def aggregate_cv_results(
     model_name: str,
     seed: int,
     n_folds: int,
+    split_seed: int | None = None,
+    run_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Aggregate completed fold metrics.json files into summary_<model>_seed_<seed>.json."""
     out = Path(output_dir)
     rows: list[dict[str, Any]] = []
+    first_cfg: dict[str, Any] = {}
     for k in range(1, n_folds + 1):
-        mpath = out / f"fold_{k}" / f"{model_name}_seed_{seed}" / "metrics.json"
+        fdir = out / f"fold_{k}" / f"{model_name}_seed_{seed}"
+        mpath = fdir / "metrics.json"
         if mpath.is_file():
             rows.append(json.loads(mpath.read_text()))
+            cpath = fdir / "config.json"
+            if not first_cfg and cpath.is_file():
+                first_cfg = json.loads(cpath.read_text())
 
     def _agg(values: list[float | None]) -> dict[str, float | int | None]:
         clean = [float(v) for v in values if v is not None]
@@ -376,20 +472,53 @@ def aggregate_cv_results(
             "n": len(clean),
         }
 
+    cfg = run_config or first_cfg
     summary = {
         "model": model_name,
         "seed": seed,
+        "train_seeds": [seed],
+        "split_seed": split_seed if split_seed is not None else cfg.get("split_seed"),
+        "git_sha": cfg.get("git_sha", _get_git_sha()),
+        "run_config": cfg,
         "n_folds_completed": len(rows),
         "n_folds_expected": n_folds,
+        "min_apnea_minutes": cfg.get("min_apnea_minutes", 30),
         "within_record_auc": _agg([r.get("within_record_auc") for r in rows]),
         "within_record_pr_auc": _agg([r.get("within_record_pr_auc") for r in rows]),
         "within_record_auc_all_minutes": _agg(
             [r.get("within_record_auc_all_minutes") for r in rows]
         ),
-        "ahi_mae": _agg([r.get("ahi_mae") for r in rows]),
+        "apnea_min_per_hr_mae": _agg([r.get("apnea_min_per_hr_mae") for r in rows]),
+        "apnea_min_per_hr_pearson_r": _agg(
+            [
+                (r.get("apnea_min_per_hr_estimation") or {}).get("pearson_r")
+                for r in rows
+            ]
+        ),
+        "apnea_min_per_hr_spearman_rho": _agg(
+            [
+                (r.get("apnea_min_per_hr_estimation") or {}).get("spearman_rho")
+                for r in rows
+            ]
+        ),
+        "constant_predictor_mae": _agg(
+            [
+                (r.get("constant_predictor_baseline") or {}).get(
+                    "apnea_min_per_hr_mae"
+                )
+                for r in rows
+            ]
+        ),
         "pooled": {
             key: _agg([r.get("pooled", {}).get(key) for r in rows])
-            for key in ("roc_auc", "pr_auc", "f1", "sensitivity", "specificity", "accuracy")
+            for key in (
+                "roc_auc",
+                "pr_auc",
+                "f1",
+                "sensitivity",
+                "specificity",
+                "accuracy",
+            )
         },
         "test_prevalence_mean": _agg([r.get("test_prevalence") for r in rows]),
     }
@@ -404,7 +533,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", default="data/processed")
     parser.add_argument("--subject-map", default="results/subject_map.json")
-    parser.add_argument("--output-dir", default="results/dl_cv")
+    parser.add_argument("--output-dir", default="results/dl_cv_v3")
     parser.add_argument("--model", choices=DL_MODELS, required=True)
     parser.add_argument("--folds", type=int, default=6)
     parser.add_argument("--fold-indices", nargs="+", type=int, default=None)
@@ -414,44 +543,110 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--dropout", type=float, default=0.3)
     parser.add_argument("--scheduler", choices=("none", "cosine"), default="cosine")
-    parser.add_argument("--per-record-norm", action="store_true")
+    parser.add_argument(
+        "--context-minutes",
+        type=int,
+        choices=(1, 3, 5),
+        default=None,
+        help="Context width for rr_baseline and cnn_bilstm (default: 5 for cnn_bilstm, 1 else)",
+    )
+    parser.add_argument(
+        "--min-apnea-minutes",
+        type=int,
+        default=30,
+        help="Min apnea minutes for eligible within_record_auc recordings",
+    )
+    parser.add_argument(
+        "--per-record-norm",
+        action="store_true",
+        help="Re-apply per-record z-scoring (normally redundant on preprocess.py outputs)",
+    )
     parser.add_argument("--augment", action="store_true")
     parser.add_argument("--patience", type=int, default=7)
+    parser.add_argument("--split-seed", type=int, default=42)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--aggregate-only", action="store_true")
     args = parser.parse_args()
 
     if args.aggregate_only:
-        aggregate_cv_results(args.output_dir, args.model, args.seed, args.folds)
+        aggregate_cv_results(
+            args.output_dir,
+            args.model,
+            args.seed,
+            args.folds,
+            split_seed=args.split_seed,
+        )
         return
 
+    context_minutes = (
+        args.context_minutes
+        if args.context_minutes is not None
+        else (5 if args.model == "cnn_bilstm" else 1)
+    )
     patients = load_processed_records(args.data_dir)
     if args.per_record_norm:
         patients = normalize_per_record(patients)
-        print("Applied per-record z-score normalization", flush=True)
-    subject_clusters, _ = load_subject_clusters(args.subject_map)
+        print(
+            "Applied per-record z-score normalization "
+            "(note: preprocess.py outputs are already z-scored per record)",
+            flush=True,
+        )
+    subject_clusters, record_to_subject = load_subject_clusters(args.subject_map)
     folds = build_stratified_cv_folds(
         subject_clusters,
         patients=patients,
         n_folds=args.folds,
         n_val_groups=4,
-        seed=args.seed,
+        split_seed=args.split_seed,
     )
+    save_cv_folds(folds, Path(args.output_dir) / "folds.json", split_seed=args.split_seed)
     print_fold_summary(folds)
 
     target_indices = args.fold_indices or list(range(1, args.folds + 1))
     device = _select_device()
     git_sha = _get_git_sha()
     manifest_hash = _compute_data_manifest_hash(args.data_dir)
-    print(f"device={device} git_sha={git_sha} model={args.model}", flush=True)
+    print(
+        f"device={device} git_sha={git_sha} model={args.model} "
+        f"split_seed={args.split_seed} seed={args.seed} ctx={context_minutes}m",
+        flush=True,
+    )
 
+    last_config: dict[str, Any] = {}
     for fold in folds:
         k = fold["fold"]
         if k not in target_indices:
             continue
+        config = {
+            "model": args.model,
+            "fold": k,
+            "n_folds": args.folds,
+            "seed": args.seed,
+            "split_seed": args.split_seed,
+            "epochs": args.epochs,
+            "batch_size": args.batch_size,
+            "lr": args.lr,
+            "weight_decay": args.weight_decay,
+            "dropout": args.dropout,
+            "scheduler": args.scheduler,
+            "per_record_norm": args.per_record_norm,
+            "augment": args.augment,
+            "patience": args.patience,
+            "context_minutes": context_minutes,
+            "min_apnea_minutes": args.min_apnea_minutes,
+            "device": str(device),
+            "git_sha": git_sha,
+            "data_manifest_sha256": manifest_hash,
+            "train_groups": fold["train_groups"],
+            "val_groups": fold["val_groups"],
+            "test_groups": fold["test_groups"],
+            "test_class_breakdown": fold["test_class_breakdown"],
+            "test_prevalence": fold["test_prevalence"],
+        }
+        last_config = config
         run_dir = Path(args.output_dir) / f"fold_{k}" / f"{args.model}_seed_{args.seed}"
-        if _is_fold_complete(run_dir):
-            print(f"Skipping completed fold directory: {run_dir}", flush=True)
+        if _is_fold_complete(run_dir, expected_config=config):
+            print(f"Skipping completed matching fold directory: {run_dir}", flush=True)
             continue
 
         print(f"=== Running fold {k}/{args.folds} ({args.model}) ===", flush=True)
@@ -462,6 +657,12 @@ def main() -> None:
                 val_ids=fold["val_records"],
                 test_ids=fold["test_records"],
                 seed=args.seed,
+                context_minutes=context_minutes,
+                min_apnea_minutes=args.min_apnea_minutes,
+                record_to_subject=record_to_subject,
+            )
+            train_mean_rate = _train_mean_apnea_min_per_hr(
+                patients, fold["train_records"]
             )
             metrics = evaluate_predictions(
                 res["y_true"],
@@ -469,6 +670,9 @@ def main() -> None:
                 res["record_ids"],
                 threshold=res["threshold"],
                 quality_ok=res["quality_ok"],
+                min_apnea_minutes=args.min_apnea_minutes,
+                record_to_subject=record_to_subject,
+                train_mean_apnea_min_per_hr=train_mean_rate,
             )
             metrics["val_within_record_auc"] = res["val_within_record_auc"]
             metrics["best_c"] = res["best_c"]
@@ -498,44 +702,34 @@ def main() -> None:
                 dropout=args.dropout,
                 scheduler_name=args.scheduler,
                 augment=args.augment,
+                context_minutes=context_minutes,
+                min_apnea_minutes=args.min_apnea_minutes,
+                record_to_subject=record_to_subject,
             )
 
         metrics["fold"] = k
         metrics["test_class_breakdown"] = fold["test_class_breakdown"]
         metrics["val_groups"] = fold["val_groups"]
         metrics["test_groups"] = fold["test_groups"]
-
-        config = {
-            "model": args.model,
-            "fold": k,
-            "n_folds": args.folds,
-            "seed": args.seed,
-            "epochs": args.epochs,
-            "batch_size": args.batch_size,
-            "lr": args.lr,
-            "weight_decay": args.weight_decay,
-            "dropout": args.dropout,
-            "scheduler": args.scheduler,
-            "per_record_norm": args.per_record_norm,
-            "augment": args.augment,
-            "patience": args.patience,
-            "device": str(device),
-            "git_sha": git_sha,
-            "data_manifest_sha256": manifest_hash,
-            "train_groups": fold["train_groups"],
-            "val_groups": fold["val_groups"],
-            "test_groups": fold["test_groups"],
-            "test_class_breakdown": fold["test_class_breakdown"],
-            "test_prevalence": fold["test_prevalence"],
-        }
-        _save_fold_artifacts(run_dir, metrics, config, y_te, te_p, rid_te, q_te, model_state)
+        _save_fold_artifacts(
+            run_dir, metrics, config, y_te, te_p, rid_te, q_te, model_state
+        )
         print(
             f"Saved {run_dir} | within_record_auc={metrics['within_record_auc']} | "
-            f"pooled_roc={metrics['pooled']['roc_auc']} | ahi_mae={metrics['ahi_mae']}",
+            f"n_subj={metrics['n_subject_groups']} | "
+            f"pooled_roc={metrics['pooled']['roc_auc']} | "
+            f"apnea_mae={metrics['apnea_min_per_hr_mae']}",
             flush=True,
         )
 
-    aggregate_cv_results(args.output_dir, args.model, args.seed, args.folds)
+    aggregate_cv_results(
+        args.output_dir,
+        args.model,
+        args.seed,
+        args.folds,
+        split_seed=args.split_seed,
+        run_config=last_config or None,
+    )
 
 
 if __name__ == "__main__":

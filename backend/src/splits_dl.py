@@ -1,4 +1,4 @@
-"""Stratified suspected-subject-grouped 6-fold CV splits (no leakage)."""
+"""Stratified suspected-subject-grouped 6-fold CV splits (fixed split_seed)."""
 
 from __future__ import annotations
 
@@ -72,22 +72,21 @@ def build_stratified_cv_folds(
     n_folds: int = 6,
     n_val_groups: int = 4,
     seed: int = 42,
+    split_seed: int | None = None,
 ) -> list[dict[str, Any]]:
     """Build stratified suspected-subject-grouped CV folds with disjoint val/test.
 
-    Guarantees:
-    - Every test fold has the same number of subject groups (4 for 24/6).
-    - Stratification by Apnea-ECG record class (a/b/c) prevents class-c-only folds.
-    - Validation groups are drawn strictly from the remaining training groups.
-    - Zero suspected-subject overlap across train, val, and test in every fold.
+    Use `split_seed` (fixed across multi-seed training runs) so seeds share
+    identical folds for paired comparisons.
     """
+    eff_seed = seed if split_seed is None else split_seed
     groups = sorted(subject_clusters.keys())
     if len(groups) % n_folds != 0:
         raise ValueError(
             f"{len(groups)} subject groups cannot be divided evenly into {n_folds} folds"
         )
     group_classes = {g: group_record_class(subject_clusters[g]) for g in groups}
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(eff_seed)
 
     test_buckets = _stratified_assign_groups(groups, group_classes, n_folds, rng)
     folds: list[dict[str, Any]] = []
@@ -96,14 +95,11 @@ def build_stratified_cv_folds(
         test_groups = test_buckets[fold_idx]
         remaining = sorted(g for g in groups if g not in set(test_groups))
 
-        # Draw validation groups strictly from the remaining 20 training groups,
-        # stratified across a/b/c classes using a deterministic fold-specific RNG.
-        val_rng = np.random.default_rng(seed + 100 + fold_idx)
+        val_rng = np.random.default_rng(eff_seed + 100 + fold_idx)
         by_cls: dict[str, list[str]] = {"a": [], "b": [], "c": []}
         for g in remaining:
             by_cls[group_classes[g]].append(g)
         val_pool: list[str] = []
-        # Interleave a, b, c so validation spans record classes.
         shuffled_cls = {
             c: [str(x) for x in val_rng.permutation(v)] for c, v in by_cls.items()
         }
@@ -116,7 +112,6 @@ def build_stratified_cv_folds(
         val_groups = sorted(val_pool[:n_val_groups])
         train_groups = sorted(g for g in remaining if g not in set(val_groups))
 
-        # Strict zero-leakage assertions.
         assert set(train_groups).isdisjoint(val_groups)
         assert set(train_groups).isdisjoint(test_groups)
         assert set(val_groups).isdisjoint(test_groups)
@@ -147,6 +142,7 @@ def build_stratified_cv_folds(
         folds.append(
             {
                 "fold": fold_idx + 1,
+                "split_seed": eff_seed,
                 "train_groups": train_groups,
                 "val_groups": val_groups,
                 "test_groups": test_groups,
@@ -159,6 +155,16 @@ def build_stratified_cv_folds(
             }
         )
     return folds
+
+
+def save_cv_folds(
+    folds: list[dict[str, Any]], path: str | Path, split_seed: int
+) -> Path:
+    """Persist CV folds to JSON so multi-seed runs reuse identical splits."""
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"split_seed": split_seed, "folds": folds}, indent=2))
+    return out
 
 
 def print_fold_summary(folds: list[dict[str, Any]]) -> None:

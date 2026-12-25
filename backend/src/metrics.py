@@ -1,4 +1,4 @@
-"""Evaluation metrics centered on within_record_auc and recording-level AHI proxy."""
+"""Evaluation metrics centered on min-30 subject-weighted within_record_auc."""
 
 from __future__ import annotations
 
@@ -22,11 +22,15 @@ def within_record_auc(
     y_prob: np.ndarray,
     record_ids: np.ndarray | list[str],
     quality_ok: np.ndarray | None = None,
+    min_apnea_minutes: int = 30,
+    record_to_subject: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Compute mean ROC-AUC and PR-AUC inside each recording with both classes.
+    """Compute within-recording ROC-AUC and PR-AUC, weighted by subject group.
 
-    Used as the primary checkpoint/model selection metric so inter-recording
-    severity offsets cannot inflate discrimination scores.
+    Only recordings containing BOTH classes AND at least `min_apnea_minutes`
+    apnea minutes are eligible. When `record_to_subject` is supplied, eligible
+    recordings are averaged within each subject group first so multi-record
+    or duplicate pairs (e.g. c05/c06) are not double-counted.
     """
     y = np.asarray(y_true, dtype=int)
     p = np.asarray(y_prob, dtype=float)
@@ -38,36 +42,61 @@ def within_record_auc(
     )
 
     unique_rids = sorted(set(rids.tolist()))
-    roc_vals: list[float] = []
-    pr_vals: list[float] = []
+    by_subject_roc: dict[str, list[float]] = {}
+    by_subject_pr: dict[str, list[float]] = {}
     per_record: dict[str, dict[str, Any]] = {}
+    n_eligible = 0
 
     for rid in unique_rids:
         sel = (rids == rid) & mask
         yr, pr = y[sel], p[sel]
         if len(yr) == 0:
-            per_record[rid] = {"n_windows": 0, "roc_auc": None, "pr_auc": None}
+            per_record[rid] = {
+                "n_windows": 0,
+                "n_apnea": 0,
+                "eligible": False,
+                "roc_auc": None,
+                "pr_auc": None,
+            }
             continue
+        n_apnea = int((yr == 1).sum())
         has_both = len(np.unique(yr)) == 2
-        if has_both:
+        eligible = has_both and n_apnea >= min_apnea_minutes
+        if eligible:
             roc = float(roc_auc_score(yr, pr))
             ap = float(average_precision_score(yr, pr))
-            roc_vals.append(roc)
-            pr_vals.append(ap)
+            n_eligible += 1
+            subj = (
+                record_to_subject.get(rid, rid)
+                if record_to_subject is not None
+                else rid
+            )
+            by_subject_roc.setdefault(subj, []).append(roc)
+            by_subject_pr.setdefault(subj, []).append(ap)
         else:
             roc, ap = None, None
         per_record[rid] = {
-            "n_windows": int(len(yr)),
-            "n_apnea": int((yr == 1).sum()),
+            "n_windows": len(yr),
+            "n_apnea": n_apnea,
             "prevalence": round(float(yr.mean()), 4),
+            "eligible": eligible,
             "roc_auc": round(roc, 4) if roc is not None else None,
             "pr_auc": round(ap, 4) if ap is not None else None,
         }
 
+    subj_rocs = [float(np.mean(v)) for v in by_subject_roc.values()]
+    subj_prs = [float(np.mean(v)) for v in by_subject_pr.values()]
     return {
-        "within_record_auc": round(float(np.mean(roc_vals)), 4) if roc_vals else None,
-        "within_record_pr_auc": round(float(np.mean(pr_vals)), 4) if pr_vals else None,
-        "n_recordings_both_classes": len(roc_vals),
+        "within_record_auc": (
+            round(float(np.mean(subj_rocs)), 4) if subj_rocs else None
+        ),
+        "within_record_pr_auc": (
+            round(float(np.mean(subj_prs)), 4) if subj_prs else None
+        ),
+        "min_apnea_minutes": min_apnea_minutes,
+        "subject_group_weighted": record_to_subject is not None,
+        "n_recordings_both_classes": n_eligible,
+        "n_subject_groups": len(subj_rocs),
         "n_recordings_total": len(unique_rids),
         "per_record": per_record,
     }
@@ -101,7 +130,7 @@ def compute_pooled_metrics(
     has_neg = (tn + fp) > 0
     has_both = has_pos and has_neg
     return {
-        "n_windows": int(len(y)),
+        "n_windows": len(y),
         "accuracy": round(float(accuracy_score(y, preds)), 4),
         "sensitivity": (
             round(float(recall_score(y, preds, zero_division=0)), 4)
@@ -132,7 +161,6 @@ def tune_threshold(
     if len(y) == 0 or len(np.unique(y)) < 2:
         return 0.5
     candidates = np.unique(np.r_[p, np.inf])
-    # Subsample cleanly if there are too many distinct continuous probabilities.
     if len(candidates) > 512:
         q = np.linspace(0.0, 1.0, 256)
         candidates = np.unique(np.r_[np.quantile(p, q), np.inf])
@@ -154,14 +182,14 @@ def tune_threshold(
     return 0.5 if not np.isfinite(best_thr) else best_thr
 
 
-def estimate_recording_ahi(
+def estimate_recording_apnea_rate(
     y_true: np.ndarray,
     y_prob: np.ndarray,
     record_ids: np.ndarray | list[str],
     threshold: float = 0.5,
     quality_ok: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Estimate minute-level apnea minutes/hour (AHI proxy) per recording."""
+    """Compare predicted vs true apnea minutes per scorable hour per recording."""
     y = np.asarray(y_true, dtype=int)
     p = np.asarray(y_prob, dtype=float)
     rids = np.asarray(record_ids, dtype=str)
@@ -182,20 +210,20 @@ def estimate_recording_ahi(
         if hours <= 0:
             per_record[rid] = {
                 "scorable_minutes": 0,
-                "true_ahi_proxy": None,
-                "pred_ahi_proxy": None,
+                "true_apnea_min_per_hr": None,
+                "pred_apnea_min_per_hr": None,
                 "abs_error": None,
             }
             continue
-        true_ahi = float(yr.sum() / hours)
-        pred_ahi = float((pr >= threshold).sum() / hours)
-        true_vals.append(true_ahi)
-        pred_vals.append(pred_ahi)
+        true_rate = float(yr.sum() / hours)
+        pred_rate = float((pr >= threshold).sum() / hours)
+        true_vals.append(true_rate)
+        pred_vals.append(pred_rate)
         per_record[rid] = {
-            "scorable_minutes": int(len(yr)),
-            "true_ahi_proxy": round(true_ahi, 2),
-            "pred_ahi_proxy": round(pred_ahi, 2),
-            "abs_error": round(abs(pred_ahi - true_ahi), 2),
+            "scorable_minutes": len(yr),
+            "true_apnea_min_per_hr": round(true_rate, 2),
+            "pred_apnea_min_per_hr": round(pred_rate, 2),
+            "abs_error": round(abs(pred_rate - true_rate), 2),
         }
 
     mae = (
@@ -210,12 +238,44 @@ def estimate_recording_ahi(
         spearman_val = round(float(spearmanr(true_vals, pred_vals).statistic), 4)
 
     return {
-        "ahi_mae": mae,
+        "apnea_min_per_hr_mae": mae,
         "pearson_r": pearson_val,
         "spearman_rho": spearman_val,
         "n_recordings": len(true_vals),
         "per_record": per_record,
-        "note": "Predicted vs true apnea minutes/hour (minute-level proxy, not PSG AHI).",
+        "note": "Apnea minutes per scorable hour only (never clinical PSG AHI).",
+    }
+
+
+def constant_predictor_baseline(
+    y_true: np.ndarray,
+    record_ids: np.ndarray | list[str],
+    train_mean_apnea_min_per_hr: float,
+    quality_ok: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Trivial baseline predicting training fold mean apnea min/hr on every record."""
+    y = np.asarray(y_true, dtype=int)
+    rids = np.asarray(record_ids, dtype=str)
+    mask = (
+        np.ones(len(y), dtype=bool)
+        if quality_ok is None
+        else np.asarray(quality_ok, dtype=bool)
+    )
+    errors: list[float] = []
+    for rid in sorted(set(rids.tolist())):
+        sel = (rids == rid) & mask
+        yr = y[sel]
+        hours = len(yr) / 60.0
+        if hours <= 0:
+            continue
+        true_rate = float(yr.sum() / hours)
+        errors.append(abs(float(train_mean_apnea_min_per_hr) - true_rate))
+    return {
+        "train_mean_apnea_min_per_hr": round(float(train_mean_apnea_min_per_hr), 3),
+        "apnea_min_per_hr_mae": (
+            round(float(np.mean(errors)), 3) if errors else None
+        ),
+        "n_recordings": len(errors),
     }
 
 
@@ -224,7 +284,7 @@ def record_prevalence_oracle(
     record_ids: np.ndarray | list[str],
     quality_ok: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Trivial oracle scoring every minute with its recording's true apnea rate."""
+    """Pooled prevalence oracle (within-record AUC is 0.5 by construction)."""
     y = np.asarray(y_true, dtype=int)
     rids = np.asarray(record_ids, dtype=str)
     mask = (
@@ -237,14 +297,12 @@ def record_prevalence_oracle(
     for rid in set(rm.tolist()):
         sel = rm == rid
         oracle_p[sel] = float(ym[sel].mean())
-    within = within_record_auc(ym, oracle_p, rm)
     pooled = compute_pooled_metrics(ym, oracle_p, threshold=0.5)
     return {
         "uses_ecg": False,
-        "within_record_auc": within["within_record_auc"],
         "pooled_roc_auc": pooled["roc_auc"],
         "pooled_pr_auc": pooled["pr_auc"],
-        "n_recordings_both_classes": within["n_recordings_both_classes"],
+        "note": "within_record_auc is 0.5 by construction (constant per recording).",
     }
 
 
@@ -254,8 +312,11 @@ def evaluate_predictions(
     record_ids: np.ndarray | list[str],
     threshold: float = 0.5,
     quality_ok: np.ndarray | None = None,
+    min_apnea_minutes: int = 30,
+    record_to_subject: dict[str, str] | None = None,
+    train_mean_apnea_min_per_hr: float | None = None,
 ) -> dict[str, Any]:
-    """Full evaluation bundle: within_record_auc, pooled, AHI proxy, and oracle."""
+    """Full v3 evaluation bundle with min-30 subject-weighted within_record_auc."""
     y = np.asarray(y_true, dtype=int)
     p = np.asarray(y_prob, dtype=float)
     rids = np.asarray(record_ids, dtype=str)
@@ -265,25 +326,46 @@ def evaluate_predictions(
         else np.asarray(quality_ok, dtype=bool)
     )
     yf, pf, rf = y[mask], p[mask], rids[mask]
-    within_filt = within_record_auc(yf, pf, rf)
-    within_all = within_record_auc(y, p, rids)
+    within_filt = within_record_auc(
+        yf,
+        pf,
+        rf,
+        min_apnea_minutes=min_apnea_minutes,
+        record_to_subject=record_to_subject,
+    )
+    within_all = within_record_auc(
+        y,
+        p,
+        rids,
+        min_apnea_minutes=min_apnea_minutes,
+        record_to_subject=record_to_subject,
+    )
     pooled_filt = compute_pooled_metrics(yf, pf, threshold=threshold)
     pooled_all = compute_pooled_metrics(y, p, threshold=threshold)
-    ahi_filt = estimate_recording_ahi(yf, pf, rf, threshold=threshold)
+    rate_filt = estimate_recording_apnea_rate(yf, pf, rf, threshold=threshold)
+    const_base = (
+        constant_predictor_baseline(yf, rf, train_mean_apnea_min_per_hr)
+        if train_mean_apnea_min_per_hr is not None
+        else None
+    )
     oracle = record_prevalence_oracle(yf, rf)
     return {
         "threshold": round(float(threshold), 4),
         "test_prevalence": round(float(yf.mean()), 4) if len(yf) > 0 else None,
         "coverage_pct": round(float(mask.mean() * 100.0), 2) if len(mask) > 0 else 0.0,
+        "min_apnea_minutes": min_apnea_minutes,
+        "subject_group_weighted": record_to_subject is not None,
         "within_record_auc": within_filt["within_record_auc"],
         "within_record_pr_auc": within_filt["within_record_pr_auc"],
         "within_record_auc_all_minutes": within_all["within_record_auc"],
         "within_record_pr_auc_all_minutes": within_all["within_record_pr_auc"],
         "n_recordings_both_classes": within_filt["n_recordings_both_classes"],
+        "n_subject_groups": within_filt["n_subject_groups"],
         "pooled": pooled_filt,
         "pooled_all_minutes": pooled_all,
-        "ahi_mae": ahi_filt["ahi_mae"],
-        "ahi_estimation": ahi_filt,
+        "apnea_min_per_hr_mae": rate_filt["apnea_min_per_hr_mae"],
+        "apnea_min_per_hr_estimation": rate_filt,
+        "constant_predictor_baseline": const_base,
         "record_prevalence_oracle": oracle,
         "per_record": within_filt["per_record"],
     }
