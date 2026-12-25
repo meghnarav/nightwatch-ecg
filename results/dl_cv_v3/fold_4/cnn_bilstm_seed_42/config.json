@@ -1,0 +1,57 @@
+{
+  "model": "cnn_bilstm",
+  "fold": 4,
+  "n_folds": 6,
+  "seed": 42,
+  "split_seed": 42,
+  "epochs": 30,
+  "batch_size": 64,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "dropout": 0.3,
+  "scheduler": "cosine",
+  "per_record_norm": true,
+  "augment": true,
+  "patience": 7,
+  "context_minutes": 5,
+  "min_apnea_minutes": 30,
+  "device": "cuda",
+  "git_sha": "4083346",
+  "data_manifest_sha256": "95d4fbd225da3878799fb610caca78cdd3cf70954bc54df96615ede88d9e854a",
+  "train_groups": [
+    "subj_001",
+    "subj_002",
+    "subj_006",
+    "subj_007",
+    "subj_008",
+    "subj_009",
+    "subj_010",
+    "subj_012",
+    "subj_013",
+    "subj_015",
+    "subj_017",
+    "subj_018",
+    "subj_020",
+    "subj_022",
+    "subj_023",
+    "subj_024"
+  ],
+  "val_groups": [
+    "subj_003",
+    "subj_004",
+    "subj_014",
+    "subj_019"
+  ],
+  "test_groups": [
+    "subj_005",
+    "subj_011",
+    "subj_016",
+    "subj_021"
+  ],
+  "test_class_breakdown": {
+    "a": 4,
+    "b": 1,
+    "c": 2
+  },
+  "test_prevalence": 0.3132
+}
