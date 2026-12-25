@@ -2,6 +2,11 @@
 
 Centralized 6-fold subject-grouped benchmark for minute-level sleep apnea detection from single-lead ECG (PhysioNet Apnea-ECG Database v1.0.0).
 
+## Overview
+
+- **What this project does:** Compares a classical ECG feature baseline (`rr_baseline`) against two deep learning models (`resnet1d` and `cnn_bilstm`) for minute-level sleep apnea detection on the PhysioNet Apnea-ECG dataset.
+- **Main finding:** Using strict 6-fold subject-grouped cross-validation (so the same patient isn't in both train and test), the simple physiological baseline outperformed both raw-waveform deep learning models. None of the models beat a constant-mean baseline at estimating recording-level apnea minutes per hour.
+
 ## Final v3 Benchmark Results (`results/dl_cv_v3/`, `git_sha=4083346`, `split_seed=42`)
 
 All numbers below come directly from the committed JSONs in `results/dl_cv_v3/` (`summary_*.json`, `folds.json`, and per-fold `metrics.json` / `config.json`; zero `.pt` / `.npz` binaries committed). Protocol: 6 stratified suspected-subject-grouped folds (`24` inferred groups; `c05`/`c06` forced duplicate), **`min_apnea_minutes=30`**, **subject-group weighted** within-recording metrics, fixed `split_seed=42`, and `3` training seeds (`42, 43, 44`) for both deep learning models (`rr_baseline` is deterministic, `seed=42`).
@@ -39,7 +44,7 @@ Per-fold `metrics.json` files for both DL models are committed in `results/dl_cv
 
 - Aggregate mean difference vs. `rr_baseline` (6-fold means): `resnet1d` trails by **`-0.0777`** `within_record_auc` and **`-0.1447`** pooled `roc_auc`; `cnn_bilstm` trails by **`-0.1071`** `within_record_auc` and **`-0.1624`** pooled `roc_auc`.
 
-### Honest Takeaways
+### Key Findings
 
 - **Feature baseline wins clearly under v3:** Once `rr_baseline` received the same 5-minute context window and resolved the `0.01–0.04 Hz` CVHR/VLF Welch band, it outperformed both raw-ECG deep learning models on `within_record_auc` (`0.7670` vs. `0.6893` / `0.6599`), `within_record_pr_auc` (`0.7410` vs. `0.6884` / `0.6698`), pooled `roc_auc` (`0.7596` vs. `0.6149` / `0.5972`), and recording-level correlation (`r=0.4175` vs. near-zero/negative for DL).
 - **No model beats the constant baseline on recording-level rate MAE:** Even `rr_baseline` (`21.01` min/hr MAE) is higher than simply predicting the training fold mean (`17.95 ± 6.53` min/hr MAE). Pooled validation F1 thresholding produces noisy recording-level rate estimates.
