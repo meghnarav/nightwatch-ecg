@@ -95,12 +95,12 @@ def test_is_fold_complete_checks_config_match(tmp_path):
     rdir.mkdir(parents=True)
     for name in ("metrics.json", "predictions.npz", "best_model.pt"):
         (rdir / name).write_bytes(b"ok")
-    cfg = {k: 1 for k in _RESUME_KEYS}
+    cfg: dict[str, int | float] = {k: 1 for k in _RESUME_KEYS}
     cfg["lr"] = 3e-4
     (rdir / "config.json").write_text(json.dumps(cfg))
 
     assert _is_fold_complete(rdir, expected_config=cfg) is True
-    changed = dict(cfg)
+    changed: dict[str, int | float] = dict(cfg)
     changed["lr"] = 1e-3
     assert _is_fold_complete(rdir, expected_config=changed) is False
 

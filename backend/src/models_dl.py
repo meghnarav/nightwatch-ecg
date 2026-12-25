@@ -184,7 +184,7 @@ def _extract_records(
             continue
         xs.append(feats[mask])
         ys.append(np.asarray(labels[mask], dtype=int))
-        rids.append(np.full(int(mask.sum()), str(rid), dtype=object))
+        rids.append(np.full(int(mask.sum()), rid, dtype=object))
         qs.append(np.asarray(quality[mask], dtype=bool))
     return (
         np.concatenate(xs),

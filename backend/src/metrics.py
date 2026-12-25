@@ -76,7 +76,7 @@ def within_record_auc(
         else:
             roc, ap = None, None
         per_record[rid] = {
-            "n_windows": int(len(yr)),
+            "n_windows": len(yr),
             "n_apnea": n_apnea,
             "prevalence": round(float(yr.mean()), 4),
             "eligible": eligible,
@@ -93,7 +93,7 @@ def within_record_auc(
         "within_record_pr_auc": (
             round(float(np.mean(subj_prs)), 4) if subj_prs else None
         ),
-        "min_apnea_minutes": int(min_apnea_minutes),
+        "min_apnea_minutes": min_apnea_minutes,
         "subject_group_weighted": record_to_subject is not None,
         "n_recordings_both_classes": n_eligible,
         "n_subject_groups": len(subj_rocs),
@@ -130,7 +130,7 @@ def compute_pooled_metrics(
     has_neg = (tn + fp) > 0
     has_both = has_pos and has_neg
     return {
-        "n_windows": int(len(y)),
+        "n_windows": len(y),
         "accuracy": round(float(accuracy_score(y, preds)), 4),
         "sensitivity": (
             round(float(recall_score(y, preds, zero_division=0)), 4)
@@ -220,7 +220,7 @@ def estimate_recording_apnea_rate(
         true_vals.append(true_rate)
         pred_vals.append(pred_rate)
         per_record[rid] = {
-            "scorable_minutes": int(len(yr)),
+            "scorable_minutes": len(yr),
             "true_apnea_min_per_hr": round(true_rate, 2),
             "pred_apnea_min_per_hr": round(pred_rate, 2),
             "abs_error": round(abs(pred_rate - true_rate), 2),
@@ -353,7 +353,7 @@ def evaluate_predictions(
         "threshold": round(float(threshold), 4),
         "test_prevalence": round(float(yf.mean()), 4) if len(yf) > 0 else None,
         "coverage_pct": round(float(mask.mean() * 100.0), 2) if len(mask) > 0 else 0.0,
-        "min_apnea_minutes": int(min_apnea_minutes),
+        "min_apnea_minutes": min_apnea_minutes,
         "subject_group_weighted": record_to_subject is not None,
         "within_record_auc": within_filt["within_record_auc"],
         "within_record_pr_auc": within_filt["within_record_pr_auc"],
