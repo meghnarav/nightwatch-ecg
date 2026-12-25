@@ -11,11 +11,10 @@ All numbers below come directly from the committed JSONs in `results/dl_cv_v3/` 
 | Model | Seeds | Context | `within_record_auc` | `within_record_pr_auc` | Pooled `roc_auc` | `apnea_min_per_hr_mae` | Constant Baseline MAE | `pearson_r` | `spearman_rho` |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `rr_baseline` (RR + EDR + CVHR/VLF LogReg) | `42` | 5 min | **0.7670 ± 0.0607** | **0.7410 ± 0.1305** | **0.7596 ± 0.1054** | **21.0130 ± 9.9481** | 17.9500 ± 6.5347 | **0.4175 ± 0.4621** | **0.4045 ± 0.4005** |
-| `resnet1d` (1-min raw ECG, `lr=3e-4`, `wd=1e-2`, aug) | `42,43,44`* | 1 min | 0.6893 ± 0.0555 | 0.6884 ± 0.0065† | 0.6149 ± 0.1213 | 22.0317 ± 4.9131 | 17.9500 ± 6.5347 | -0.0398 ± 0.0862† | -0.1214 ± 0.0719† |
-| `cnn_bilstm` (5-min raw ECG, `lr=3e-4`, `wd=1e-2`, aug) | `42,43,44`* | 5 min | 0.6599 ± 0.0955 | 0.6698 ± 0.0214† | 0.5972 ± 0.0949 | 24.3848 ± 6.7153 | 17.9500 ± 6.5347 | -0.1477 ± 0.0654† | -0.1318 ± 0.1231† |
+| `resnet1d` (1-min raw ECG, `lr=3e-4`, `wd=1e-2`, aug) | `42,43,44`* | 1 min | 0.6893 ± 0.0555 | 0.6884 ± 0.1794 | 0.6149 ± 0.1213 | 22.0317 ± 4.9131 | 17.9500 ± 6.5347 | -0.0397 ± 0.3922 | -0.1214 ± 0.4296 |
+| `cnn_bilstm` (5-min raw ECG, `lr=3e-4`, `wd=1e-2`, aug) | `42,43,44`* | 5 min | 0.6599 ± 0.0955 | 0.6698 ± 0.1819 | 0.5972 ± 0.0949 | 24.3848 ± 6.7153 | 17.9500 ± 6.5347 | -0.1477 ± 0.2236 | -0.1318 ± 0.1901 |
 
-\* For DL models, `within_record_auc`, pooled `roc_auc`, and `apnea_min_per_hr_mae` report **mean ± std across the 6 folds** after averaging each fold across seeds `42, 43, 44` (from per-fold `metrics.json`).  
-† Reported as **mean ± std across the 3 seed summaries** (`summary_*_seed_{42,43,44}.json`).
+\* For DL models, every column reports **mean ± std across the `n=6` folds** after averaging each fold across seeds `42, 43, 44` (recomputed directly from the committed `results/dl_cv_v3/fold_*/metrics.json` files). All stds in this table are directly comparable (`n=6` fold-to-fold std).
 
 ### Per-Seed Breakdown (mean ± std across `n=6` folds)
 
@@ -103,8 +102,11 @@ python -m backend.src.run_dl_cv \
   --output-dir results/dl_cv_v3 \
   --model resnet1d \
   --folds 6 --epochs 30 --patience 7 --batch-size 64 \
-  --lr 3e-4 --weight-decay 1e-2 --dropout 0.3 --scheduler cosine --augment \
+  --lr 3e-4 --weight-decay 1e-2 --dropout 0.3 --scheduler cosine \
+  --per-record-norm --augment \
   --min-apnea-minutes 30 --split-seed 42 --seed 42
+# Note: --per-record-norm matches Kaggle run_config ("per_record_norm": true),
+# though it is redundant on preprocess.py outputs (already z-scored per record).
 
 python -m backend.src.run_dl_cv \
   --data-dir data/processed \
@@ -112,8 +114,11 @@ python -m backend.src.run_dl_cv \
   --model cnn_bilstm \
   --context-minutes 5 \
   --folds 6 --epochs 30 --patience 7 --batch-size 64 \
-  --lr 3e-4 --weight-decay 1e-2 --dropout 0.3 --scheduler cosine --augment \
+  --lr 3e-4 --weight-decay 1e-2 --dropout 0.3 --scheduler cosine \
+  --per-record-norm --augment \
   --min-apnea-minutes 30 --split-seed 42 --seed 42
+# Note: --per-record-norm matches Kaggle run_config ("per_record_norm": true),
+# though it is redundant on preprocess.py outputs (already z-scored per record).
 
 # 4. Run test suite
 pytest -v tests/ backend/tests/test_pipeline.py

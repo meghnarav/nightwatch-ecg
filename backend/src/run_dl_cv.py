@@ -472,7 +472,28 @@ def aggregate_cv_results(
             "n": len(clean),
         }
 
-    cfg = run_config or first_cfg
+    cfg_raw = run_config or first_cfg
+    _shared_keys = (
+        "model",
+        "n_folds",
+        "seed",
+        "split_seed",
+        "epochs",
+        "batch_size",
+        "lr",
+        "weight_decay",
+        "dropout",
+        "scheduler",
+        "per_record_norm",
+        "augment",
+        "patience",
+        "context_minutes",
+        "min_apnea_minutes",
+        "device",
+        "git_sha",
+        "data_manifest_sha256",
+    )
+    cfg = {k: cfg_raw[k] for k in _shared_keys if k in cfg_raw}
     summary = {
         "model": model_name,
         "seed": seed,
