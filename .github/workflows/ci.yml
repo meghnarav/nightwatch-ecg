@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, rebuild]
+    branches: [main, rebuild, dl-rebuild]
   pull_request:
-    branches: [main, rebuild]
+    branches: [main, rebuild, dl-rebuild]
 
 jobs:
   backend-tests:
