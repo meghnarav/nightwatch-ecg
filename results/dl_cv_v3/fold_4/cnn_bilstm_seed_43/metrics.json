@@ -1,0 +1,248 @@
+{
+  "threshold": 0.0076,
+  "test_prevalence": 0.3192,
+  "coverage_pct": 98.12,
+  "min_apnea_minutes": 30,
+  "subject_group_weighted": true,
+  "within_record_auc": 0.5389,
+  "within_record_pr_auc": 0.6005,
+  "within_record_auc_all_minutes": 0.5406,
+  "within_record_pr_auc_all_minutes": 0.5998,
+  "n_recordings_both_classes": 4,
+  "n_subject_groups": 2,
+  "pooled": {
+    "n_windows": 3346,
+    "accuracy": 0.312,
+    "sensitivity": 0.9148,
+    "specificity": 0.0294,
+    "precision": 0.3065,
+    "f1": 0.4591,
+    "roc_auc": 0.6167,
+    "pr_auc": 0.5168,
+    "confusion_matrix": {
+      "tn": 67,
+      "fp": 2211,
+      "fn": 91,
+      "tp": 977
+    }
+  },
+  "pooled_all_minutes": {
+    "n_windows": 3410,
+    "accuracy": 0.3062,
+    "sensitivity": 0.9148,
+    "specificity": 0.0286,
+    "precision": 0.3004,
+    "f1": 0.4523,
+    "roc_auc": 0.6184,
+    "pr_auc": 0.5142,
+    "confusion_matrix": {
+      "tn": 67,
+      "fp": 2275,
+      "fn": 91,
+      "tp": 977
+    }
+  },
+  "apnea_min_per_hr_mae": 38.733,
+  "apnea_min_per_hr_estimation": {
+    "apnea_min_per_hr_mae": 38.733,
+    "pearson_r": -0.4151,
+    "spearman_rho": 0.1348,
+    "n_recordings": 7,
+    "per_record": {
+      "a05": {
+        "scorable_minutes": 453,
+        "true_apnea_min_per_hr": 36.56,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 23.44
+      },
+      "a10": {
+        "scorable_minutes": 516,
+        "true_apnea_min_per_hr": 11.51,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 48.49
+      },
+      "a15": {
+        "scorable_minutes": 507,
+        "true_apnea_min_per_hr": 43.55,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 16.45
+      },
+      "a20": {
+        "scorable_minutes": 509,
+        "true_apnea_min_per_hr": 37.13,
+        "pred_apnea_min_per_hr": 41.38,
+        "abs_error": 4.24
+      },
+      "b04": {
+        "scorable_minutes": 402,
+        "true_apnea_min_per_hr": 1.49,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 58.51
+      },
+      "c04": {
+        "scorable_minutes": 472,
+        "true_apnea_min_per_hr": 0.0,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 60.0
+      },
+      "c08": {
+        "scorable_minutes": 487,
+        "true_apnea_min_per_hr": 0.0,
+        "pred_apnea_min_per_hr": 60.0,
+        "abs_error": 60.0
+      }
+    },
+    "note": "Apnea minutes per scorable hour only (never clinical PSG AHI)."
+  },
+  "constant_predictor_baseline": {
+    "train_mean_apnea_min_per_hr": 22.899,
+    "apnea_min_per_hr_mae": 18.162,
+    "n_recordings": 7
+  },
+  "record_prevalence_oracle": {
+    "uses_ecg": false,
+    "pooled_roc_auc": 0.8773,
+    "pooled_pr_auc": 0.6707,
+    "note": "within_record_auc is 0.5 by construction (constant per recording)."
+  },
+  "per_record": {
+    "a05": {
+      "n_windows": 453,
+      "n_apnea": 276,
+      "prevalence": 0.6093,
+      "eligible": true,
+      "roc_auc": 0.6441,
+      "pr_auc": 0.7528
+    },
+    "a10": {
+      "n_windows": 516,
+      "n_apnea": 99,
+      "prevalence": 0.1919,
+      "eligible": true,
+      "roc_auc": 0.6021,
+      "pr_auc": 0.2333
+    },
+    "a15": {
+      "n_windows": 507,
+      "n_apnea": 368,
+      "prevalence": 0.7258,
+      "eligible": true,
+      "roc_auc": 0.501,
+      "pr_auc": 0.6792
+    },
+    "a20": {
+      "n_windows": 509,
+      "n_apnea": 315,
+      "prevalence": 0.6189,
+      "eligible": true,
+      "roc_auc": 0.4843,
+      "pr_auc": 0.5796
+    },
+    "b04": {
+      "n_windows": 402,
+      "n_apnea": 10,
+      "prevalence": 0.0249,
+      "eligible": false,
+      "roc_auc": null,
+      "pr_auc": null
+    },
+    "c04": {
+      "n_windows": 472,
+      "n_apnea": 0,
+      "prevalence": 0.0,
+      "eligible": false,
+      "roc_auc": null,
+      "pr_auc": null
+    },
+    "c08": {
+      "n_windows": 487,
+      "n_apnea": 0,
+      "prevalence": 0.0,
+      "eligible": false,
+      "roc_auc": null,
+      "pr_auc": null
+    }
+  },
+  "best_epoch": 5,
+  "val_within_record_auc": 0.7706,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.53028,
+      "val_within_record_auc": 0.5796
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.42416,
+      "val_within_record_auc": 0.58
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.37629,
+      "val_within_record_auc": 0.6116
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.35741,
+      "val_within_record_auc": 0.6554
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.32829,
+      "val_within_record_auc": 0.7706
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.31249,
+      "val_within_record_auc": 0.6437
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.30229,
+      "val_within_record_auc": 0.6093
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.29008,
+      "val_within_record_auc": 0.5181
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.2754,
+      "val_within_record_auc": 0.472
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.26675,
+      "val_within_record_auc": 0.5882
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.26483,
+      "val_within_record_auc": 0.5314
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.25276,
+      "val_within_record_auc": 0.6588
+    }
+  ],
+  "fold": 4,
+  "test_class_breakdown": {
+    "a": 4,
+    "b": 1,
+    "c": 2
+  },
+  "val_groups": [
+    "subj_003",
+    "subj_004",
+    "subj_014",
+    "subj_019"
+  ],
+  "test_groups": [
+    "subj_005",
+    "subj_011",
+    "subj_016",
+    "subj_021"
+  ]
+}

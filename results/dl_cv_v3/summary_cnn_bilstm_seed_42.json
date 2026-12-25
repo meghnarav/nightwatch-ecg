@@ -1,0 +1,141 @@
+{
+  "model": "cnn_bilstm",
+  "seed": 42,
+  "train_seeds": [
+    42
+  ],
+  "split_seed": 42,
+  "git_sha": "4083346",
+  "run_config": {
+    "model": "cnn_bilstm",
+    "fold": 1,
+    "n_folds": 6,
+    "seed": 42,
+    "split_seed": 42,
+    "epochs": 30,
+    "batch_size": 64,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "dropout": 0.3,
+    "scheduler": "cosine",
+    "per_record_norm": true,
+    "augment": true,
+    "patience": 7,
+    "context_minutes": 5,
+    "min_apnea_minutes": 30,
+    "device": "cuda",
+    "git_sha": "4083346",
+    "data_manifest_sha256": "95d4fbd225da3878799fb610caca78cdd3cf70954bc54df96615ede88d9e854a",
+    "train_groups": [
+      "subj_002",
+      "subj_004",
+      "subj_005",
+      "subj_008",
+      "subj_010",
+      "subj_011",
+      "subj_012",
+      "subj_013",
+      "subj_014",
+      "subj_016",
+      "subj_017",
+      "subj_019",
+      "subj_020",
+      "subj_021",
+      "subj_022",
+      "subj_023"
+    ],
+    "val_groups": [
+      "subj_003",
+      "subj_006",
+      "subj_015",
+      "subj_024"
+    ],
+    "test_groups": [
+      "subj_001",
+      "subj_007",
+      "subj_009",
+      "subj_018"
+    ],
+    "test_class_breakdown": {
+      "a": 6,
+      "b": 0,
+      "c": 1
+    },
+    "test_prevalence": 0.6693
+  },
+  "n_folds_completed": 6,
+  "n_folds_expected": 6,
+  "min_apnea_minutes": 30,
+  "within_record_auc": {
+    "mean": 0.694,
+    "std": 0.0961,
+    "n": 6
+  },
+  "within_record_pr_auc": {
+    "mean": 0.68,
+    "std": 0.1843,
+    "n": 6
+  },
+  "within_record_auc_all_minutes": {
+    "mean": 0.6911,
+    "std": 0.0984,
+    "n": 6
+  },
+  "apnea_min_per_hr_mae": {
+    "mean": 20.7248,
+    "std": 5.6016,
+    "n": 6
+  },
+  "apnea_min_per_hr_pearson_r": {
+    "mean": -0.136,
+    "std": 0.4733,
+    "n": 6
+  },
+  "apnea_min_per_hr_spearman_rho": {
+    "mean": -0.2822,
+    "std": 0.3013,
+    "n": 6
+  },
+  "constant_predictor_mae": {
+    "mean": 17.95,
+    "std": 6.5347,
+    "n": 6
+  },
+  "pooled": {
+    "roc_auc": {
+      "mean": 0.6185,
+      "std": 0.128,
+      "n": 6
+    },
+    "pr_auc": {
+      "mean": 0.5068,
+      "std": 0.2473,
+      "n": 6
+    },
+    "f1": {
+      "mean": 0.3895,
+      "std": 0.2508,
+      "n": 6
+    },
+    "sensitivity": {
+      "mean": 0.4306,
+      "std": 0.3139,
+      "n": 6
+    },
+    "specificity": {
+      "mean": 0.6231,
+      "std": 0.2936,
+      "n": 6
+    },
+    "accuracy": {
+      "mean": 0.6368,
+      "std": 0.0903,
+      "n": 6
+    }
+  },
+  "test_prevalence_mean": {
+    "mean": 0.3611,
+    "std": 0.1628,
+    "n": 6
+  }
+}

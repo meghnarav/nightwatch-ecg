@@ -1,0 +1,521 @@
+{
+  "split_seed": 42,
+  "folds": [
+    {
+      "fold": 1,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_002",
+        "subj_004",
+        "subj_005",
+        "subj_008",
+        "subj_010",
+        "subj_011",
+        "subj_012",
+        "subj_013",
+        "subj_014",
+        "subj_016",
+        "subj_017",
+        "subj_019",
+        "subj_020",
+        "subj_021",
+        "subj_022",
+        "subj_023"
+      ],
+      "val_groups": [
+        "subj_003",
+        "subj_006",
+        "subj_015",
+        "subj_024"
+      ],
+      "test_groups": [
+        "subj_001",
+        "subj_007",
+        "subj_009",
+        "subj_018"
+      ],
+      "train_records": [
+        "a02",
+        "a04",
+        "a05",
+        "a08",
+        "a10",
+        "a11",
+        "a12",
+        "a13",
+        "a15",
+        "a17",
+        "a19",
+        "a20",
+        "b01",
+        "b04",
+        "b05",
+        "c02",
+        "c03",
+        "c04",
+        "c05",
+        "c06",
+        "c07",
+        "c08",
+        "c09"
+      ],
+      "val_records": [
+        "a03",
+        "a06",
+        "b02",
+        "b03",
+        "c10"
+      ],
+      "test_records": [
+        "a01",
+        "a07",
+        "a09",
+        "a14",
+        "a16",
+        "a18",
+        "c01"
+      ],
+      "test_class_breakdown": {
+        "a": 6,
+        "b": 0,
+        "c": 1
+      },
+      "val_class_breakdown": {
+        "a": 2,
+        "b": 2,
+        "c": 1
+      },
+      "test_prevalence": 0.6693
+    },
+    {
+      "fold": 2,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_002",
+        "subj_003",
+        "subj_004",
+        "subj_007",
+        "subj_008",
+        "subj_009",
+        "subj_010",
+        "subj_011",
+        "subj_012",
+        "subj_016",
+        "subj_017",
+        "subj_018",
+        "subj_019",
+        "subj_021",
+        "subj_022",
+        "subj_023"
+      ],
+      "val_groups": [
+        "subj_001",
+        "subj_005",
+        "subj_014",
+        "subj_024"
+      ],
+      "test_groups": [
+        "subj_006",
+        "subj_013",
+        "subj_015",
+        "subj_020"
+      ],
+      "train_records": [
+        "a02",
+        "a03",
+        "a04",
+        "a07",
+        "a08",
+        "a09",
+        "a11",
+        "a12",
+        "a13",
+        "a15",
+        "a16",
+        "a17",
+        "a18",
+        "b04",
+        "b05",
+        "c01",
+        "c02",
+        "c04",
+        "c05",
+        "c06",
+        "c07",
+        "c08",
+        "c09"
+      ],
+      "val_records": [
+        "a01",
+        "a05",
+        "a10",
+        "a14",
+        "a20",
+        "b01",
+        "c10"
+      ],
+      "test_records": [
+        "a06",
+        "a19",
+        "b02",
+        "b03",
+        "c03"
+      ],
+      "test_class_breakdown": {
+        "a": 2,
+        "b": 2,
+        "c": 1
+      },
+      "val_class_breakdown": {
+        "a": 5,
+        "b": 1,
+        "c": 1
+      },
+      "test_prevalence": 0.2383
+    },
+    {
+      "fold": 3,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_001",
+        "subj_002",
+        "subj_004",
+        "subj_005",
+        "subj_006",
+        "subj_009",
+        "subj_010",
+        "subj_012",
+        "subj_013",
+        "subj_014",
+        "subj_016",
+        "subj_018",
+        "subj_019",
+        "subj_020",
+        "subj_021",
+        "subj_024"
+      ],
+      "val_groups": [
+        "subj_007",
+        "subj_011",
+        "subj_015",
+        "subj_023"
+      ],
+      "test_groups": [
+        "subj_003",
+        "subj_008",
+        "subj_017",
+        "subj_022"
+      ],
+      "train_records": [
+        "a01",
+        "a02",
+        "a04",
+        "a05",
+        "a06",
+        "a09",
+        "a10",
+        "a11",
+        "a12",
+        "a14",
+        "a17",
+        "a18",
+        "a19",
+        "a20",
+        "b01",
+        "b04",
+        "c01",
+        "c02",
+        "c03",
+        "c04",
+        "c08",
+        "c09",
+        "c10"
+      ],
+      "val_records": [
+        "a07",
+        "a15",
+        "a16",
+        "b02",
+        "b03",
+        "c07"
+      ],
+      "test_records": [
+        "a03",
+        "a08",
+        "a13",
+        "b05",
+        "c05",
+        "c06"
+      ],
+      "test_class_breakdown": {
+        "a": 3,
+        "b": 1,
+        "c": 2
+      },
+      "val_class_breakdown": {
+        "a": 3,
+        "b": 2,
+        "c": 1
+      },
+      "test_prevalence": 0.2569
+    },
+    {
+      "fold": 4,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_001",
+        "subj_002",
+        "subj_006",
+        "subj_007",
+        "subj_008",
+        "subj_009",
+        "subj_010",
+        "subj_012",
+        "subj_013",
+        "subj_015",
+        "subj_017",
+        "subj_018",
+        "subj_020",
+        "subj_022",
+        "subj_023",
+        "subj_024"
+      ],
+      "val_groups": [
+        "subj_003",
+        "subj_004",
+        "subj_014",
+        "subj_019"
+      ],
+      "test_groups": [
+        "subj_005",
+        "subj_011",
+        "subj_016",
+        "subj_021"
+      ],
+      "train_records": [
+        "a01",
+        "a02",
+        "a06",
+        "a07",
+        "a08",
+        "a09",
+        "a11",
+        "a13",
+        "a14",
+        "a16",
+        "a17",
+        "a18",
+        "a19",
+        "b02",
+        "b03",
+        "b05",
+        "c01",
+        "c03",
+        "c05",
+        "c06",
+        "c07",
+        "c10"
+      ],
+      "val_records": [
+        "a03",
+        "a04",
+        "a12",
+        "b01",
+        "c02",
+        "c09"
+      ],
+      "test_records": [
+        "a05",
+        "a10",
+        "a15",
+        "a20",
+        "b04",
+        "c04",
+        "c08"
+      ],
+      "test_class_breakdown": {
+        "a": 4,
+        "b": 1,
+        "c": 2
+      },
+      "val_class_breakdown": {
+        "a": 3,
+        "b": 1,
+        "c": 2
+      },
+      "test_prevalence": 0.3132
+    },
+    {
+      "fold": 5,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_003",
+        "subj_004",
+        "subj_005",
+        "subj_006",
+        "subj_007",
+        "subj_008",
+        "subj_009",
+        "subj_011",
+        "subj_013",
+        "subj_016",
+        "subj_017",
+        "subj_018",
+        "subj_019",
+        "subj_020",
+        "subj_022",
+        "subj_023"
+      ],
+      "val_groups": [
+        "subj_001",
+        "subj_002",
+        "subj_015",
+        "subj_021"
+      ],
+      "test_groups": [
+        "subj_010",
+        "subj_012",
+        "subj_014",
+        "subj_024"
+      ],
+      "train_records": [
+        "a03",
+        "a04",
+        "a05",
+        "a06",
+        "a07",
+        "a08",
+        "a09",
+        "a10",
+        "a12",
+        "a13",
+        "a15",
+        "a16",
+        "a18",
+        "a19",
+        "a20",
+        "b04",
+        "b05",
+        "c01",
+        "c02",
+        "c03",
+        "c05",
+        "c06",
+        "c07",
+        "c08",
+        "c09"
+      ],
+      "val_records": [
+        "a01",
+        "a02",
+        "a14",
+        "b02",
+        "b03",
+        "c04"
+      ],
+      "test_records": [
+        "a11",
+        "a17",
+        "b01",
+        "c10"
+      ],
+      "test_class_breakdown": {
+        "a": 2,
+        "b": 1,
+        "c": 1
+      },
+      "val_class_breakdown": {
+        "a": 3,
+        "b": 2,
+        "c": 1
+      },
+      "test_prevalence": 0.2144
+    },
+    {
+      "fold": 6,
+      "split_seed": 42,
+      "train_groups": [
+        "subj_001",
+        "subj_003",
+        "subj_005",
+        "subj_006",
+        "subj_007",
+        "subj_009",
+        "subj_010",
+        "subj_011",
+        "subj_012",
+        "subj_014",
+        "subj_015",
+        "subj_016",
+        "subj_018",
+        "subj_021",
+        "subj_022",
+        "subj_024"
+      ],
+      "val_groups": [
+        "subj_008",
+        "subj_013",
+        "subj_017",
+        "subj_020"
+      ],
+      "test_groups": [
+        "subj_002",
+        "subj_004",
+        "subj_019",
+        "subj_023"
+      ],
+      "train_records": [
+        "a01",
+        "a03",
+        "a05",
+        "a06",
+        "a07",
+        "a09",
+        "a10",
+        "a11",
+        "a14",
+        "a15",
+        "a16",
+        "a17",
+        "a18",
+        "a20",
+        "b01",
+        "b02",
+        "b03",
+        "b04",
+        "c01",
+        "c04",
+        "c05",
+        "c06",
+        "c08",
+        "c10"
+      ],
+      "val_records": [
+        "a08",
+        "a13",
+        "a19",
+        "b05",
+        "c03"
+      ],
+      "test_records": [
+        "a02",
+        "a04",
+        "a12",
+        "c02",
+        "c07",
+        "c09"
+      ],
+      "test_class_breakdown": {
+        "a": 3,
+        "b": 0,
+        "c": 3
+      },
+      "val_class_breakdown": {
+        "a": 3,
+        "b": 1,
+        "c": 1
+      },
+      "test_prevalence": 0.4724
+    }
+  ]
+}
