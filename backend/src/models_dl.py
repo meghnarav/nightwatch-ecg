@@ -22,8 +22,9 @@ def build_context_windows(windows: np.ndarray, half_context: int = 2) -> np.ndar
     """Build (N, 2*half_context+1, L) context windows within a single recording.
 
     Zero-pads at recording boundaries so minutes never leak across recordings.
-    Memory note: for 5-minute context (span=5, L=6000) in float32, each minute
-    uses ~120 KB (~60 MB per 500-minute recording; ~2 GB across 35 recordings).
+    Memory note: for 5-min context (half_context=2) at L=6000 float32, each
+    sample takes ~120 KB (~55 MB per 480-minute recording; ~2 GB for 35 records
+    if materialized simultaneously).
     """
     arr = np.asarray(windows, dtype=np.float32)
     n, length = arr.shape
@@ -37,27 +38,11 @@ def build_context_windows(windows: np.ndarray, half_context: int = 2) -> np.ndar
     return out
 
 
-def build_feature_context(feats: np.ndarray, half_context: int = 0) -> np.ndarray:
-    """Concatenate neighboring-minute feature vectors within one recording."""
-    arr = np.asarray(feats, dtype=np.float32)
-    if half_context <= 0:
-        return arr
-    n, dim = arr.shape
-    span = 2 * half_context + 1
-    out = np.zeros((n, span * dim), dtype=np.float32)
-    for i in range(n):
-        for offset in range(-half_context, half_context + 1):
-            src = i + offset
-            if 0 <= src < n:
-                c = offset + half_context
-                out[i, c * dim : (c + 1) * dim] = arr[src]
-    return out
-
-
 def _band_power(sig: np.ndarray, fs: float, low: float, high: float) -> float:
-    """Compute Welch PSD band power with nperseg up to 256 to resolve 0.01-0.04 Hz."""
     if len(sig) < 8 or float(np.std(sig)) < 1e-8:
         return 0.0
+    # Use full-window nperseg and >=512 nfft (df <= 0.0078 Hz at 4 Hz) so the
+    # 0.01-0.04 Hz cyclic variation of heart rate (CVHR / VLF) band is resolved.
     nperseg = min(len(sig), 256)
     nfft = max(512, nperseg)
     freqs, psd = welch(sig, fs=fs, nperseg=nperseg, nfft=nfft)
@@ -70,7 +55,7 @@ def _band_power(sig: np.ndarray, fs: float, low: float, high: float) -> float:
 def extract_rr_edr_features(
     window: np.ndarray, sample_rate: int = 100
 ) -> np.ndarray:
-    """Extract RR-interval + ECG-Derived Respiration (EDR) + CVHR summary features."""
+    """Extract RR-interval + ECG-Derived Respiration (EDR) summary features."""
     w = np.asarray(window, dtype=np.float64)
     std = float(np.std(w))
     q25, q75 = np.percentile(w, [25, 75])
@@ -96,7 +81,7 @@ def extract_rr_edr_features(
         rr_iqr = float(rq75 - rq25)
         bpm = 60.0 / rr_mean if rr_mean > 0 else 0.0
 
-        # EDR proxy: R-peak amplitude modulation resampled onto a uniform 4 Hz grid.
+        # EDR proxy: R-peak amplitude modulation & resampling to uniform 4 Hz grid.
         r_amps = w[peaks]
         edr_mean = float(np.mean(r_amps))
         edr_std = float(np.std(r_amps))
@@ -111,7 +96,7 @@ def extract_rr_edr_features(
 
         t_rr = (peaks[1:] + peaks[:-1]) / (2.0 * float(sample_rate))
         rr_uniform = np.interp(t_grid, t_rr, rr)
-        cvhr_pwr = _band_power(rr_uniform, fs=4.0, low=0.01, high=0.04)
+        vlf_pwr = _band_power(rr_uniform, fs=4.0, low=0.01, high=0.04)
         lf_pwr = _band_power(rr_uniform, fs=4.0, low=0.04, high=0.15)
         hf_pwr = _band_power(rr_uniform, fs=4.0, low=0.15, high=0.4)
         lf_hf = float(lf_pwr / (hf_pwr + 1e-8))
@@ -126,11 +111,11 @@ def extract_rr_edr_features(
         edr_std = float(np.std(r_amps))
         edr_range = float(np.max(r_amps) - np.min(r_amps))
         edr_iqr = edr_range
-        edr_resp_pwr = cvhr_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
+        edr_resp_pwr = vlf_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
     else:
         rr_mean = rr_std = rmssd = pnn50 = rr_min = rr_max = rr_iqr = bpm = 0.0
         edr_mean = edr_std = edr_range = edr_iqr = 0.0
-        edr_resp_pwr = cvhr_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
+        edr_resp_pwr = vlf_pwr = lf_pwr = hf_pwr = lf_hf = 0.0
 
     return np.asarray(
         [
@@ -152,13 +137,29 @@ def extract_rr_edr_features(
             edr_range,
             edr_iqr,
             edr_resp_pwr,
-            cvhr_pwr,
+            vlf_pwr,
             lf_pwr,
             hf_pwr,
             lf_hf,
         ],
         dtype=np.float32,
     )
+
+
+def _stack_feature_context(feats: np.ndarray, context_minutes: int) -> np.ndarray:
+    """Concatenate neighbor-minute feature vectors within one recording."""
+    if context_minutes <= 1:
+        return feats
+    half = context_minutes // 2
+    n, d = feats.shape
+    out = np.zeros((n, (2 * half + 1) * d), dtype=np.float32)
+    for i in range(n):
+        for offset in range(-half, half + 1):
+            src = i + offset
+            if 0 <= src < n:
+                start = (offset + half) * d
+                out[i, start : start + d] = feats[src]
+    return out
 
 
 def _extract_records(
@@ -168,14 +169,12 @@ def _extract_records(
     only_quality_ok: bool = False,
     context_minutes: int = 1,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    if context_minutes < 1 or context_minutes % 2 == 0:
-        raise ValueError(f"context_minutes must be an odd integer >= 1, got {context_minutes}")
-    half_context = context_minutes // 2
     xs, ys, rids, qs = [], [], [], []
     for rid in record_ids:
         windows, labels, quality = patients[rid]
-        base_feats = np.stack([extract_rr_edr_features(w, sample_rate) for w in windows])
-        feats = build_feature_context(base_feats, half_context=half_context)
+        feats = np.stack([extract_rr_edr_features(w, sample_rate) for w in windows])
+        if context_minutes > 1:
+            feats = _stack_feature_context(feats, context_minutes)
         mask = (
             np.asarray(quality, dtype=bool)
             if only_quality_ok
@@ -201,12 +200,12 @@ def fit_predict_rr_baseline(
     val_ids: list[str],
     test_ids: list[str],
     seed: int = 42,
+    c_grid: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0),
     context_minutes: int = 1,
     min_apnea_minutes: int = 30,
     record_to_subject: dict[str, str] | None = None,
-    c_grid: tuple[float, ...] = (0.01, 0.1, 1.0, 10.0),
 ) -> dict[str, Any]:
-    """Properly scaled & regularized RR+EDR+CVHR LogisticRegression on val AUC."""
+    """Scaled & regularized RR+EDR LogisticRegression selected on val within AUC."""
     x_tr, y_tr, _, _ = _extract_records(
         patients, train_ids, only_quality_ok=True, context_minutes=context_minutes
     )
@@ -256,10 +255,10 @@ def fit_predict_rr_baseline(
         "y_prob": te_p,
         "record_ids": rid_te,
         "quality_ok": q_te,
+        "context_minutes": context_minutes,
         "val_within_record_auc": best_auc if best_auc >= 0 else None,
         "threshold": thr,
         "best_c": best_c,
-        "context_minutes": context_minutes,
         "coef": best_clf.coef_.tolist(),
         "intercept": best_clf.intercept_.tolist(),
     }
@@ -306,7 +305,6 @@ class ResNet1D(nn.Module):
         self.block1 = _ResBlock1D(32, 64, stride=2)
         self.block2 = _ResBlock1D(64, 128, stride=2)
         self.block3 = _ResBlock1D(128, 128, stride=2)
-        # Exposed for 1D Grad-CAM hook targeting.
         self.target_layer = self.block3.conv2
         self.head = nn.Sequential(
             nn.Linear(256, 64),
@@ -328,7 +326,7 @@ class ResNet1D(nn.Module):
 
 
 class CNNBiLSTM(nn.Module):
-    """1D-CNN feature extractor + BiLSTM over odd-length context windows (B, T, 6000)."""
+    """1D-CNN feature extractor + BiLSTM over context windows (B, T, 6000)."""
 
     def __init__(self, embed_dim: int = 128, hidden_dim: int = 64, dropout: float = 0.3):
         super().__init__()
