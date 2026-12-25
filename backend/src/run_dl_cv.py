@@ -88,6 +88,55 @@ def _select_device() -> torch.device:
     return torch.device("cpu")
 
 
+def normalize_per_record(
+    patients: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Independently z-score each recording to zero mean / unit std."""
+    out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+    for rid, (windows, labels, quality) in patients.items():
+        ref = windows[quality] if np.any(quality) else windows
+        mean = float(np.mean(ref))
+        std = float(np.std(ref))
+        normed = ((windows - mean) / (std + 1e-6)).astype(np.float32)
+        out[rid] = (normed, labels, quality)
+    return out
+
+
+def augment_ecg_batch(bx: torch.Tensor) -> torch.Tensor:
+    """Apply lightweight, physiologically safe train-only ECG augmentations."""
+    bsz = bx.shape[0]
+    length = bx.shape[-1]
+    device = bx.device
+    view_shape = (bsz,) + (1,) * (bx.ndim - 1)
+
+    # 1. Random amplitude scaling in [0.85, 1.15].
+    scale = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(0.85, 1.15)
+    aug = bx * scale
+
+    # 2. Additive Gaussian noise with std in [0.02, 0.05].
+    noise_std = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(
+        0.02, 0.05
+    )
+    aug = aug + torch.randn_like(aug) * noise_std
+
+    # 3. Mild DC offset + slow sinusoidal baseline wander (0.05–0.3 Hz).
+    dc = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(-0.1, 0.1)
+    t = torch.linspace(0.0, length / 100.0, length, device=device, dtype=bx.dtype)
+    freq = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(0.05, 0.3)
+    phase = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(
+        0.0, 2.0 * math.pi
+    )
+    amp = torch.empty(view_shape, device=device, dtype=bx.dtype).uniform_(0.0, 0.1)
+    wander = amp * torch.sin(2.0 * math.pi * freq * t + phase)
+    aug = aug + dc + wander
+
+    # 4. Small circular time jitter ([-10, 10] samples) per window.
+    shift = int(torch.randint(-10, 11, (1,)).item())
+    if shift != 0:
+        aug = torch.roll(aug, shifts=shift, dims=-1)
+    return aug
+
+
 def load_processed_records(
     data_dir: str | Path,
 ) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
@@ -193,6 +242,10 @@ def _train_dl_fold(
     seed: int,
     patience: int,
     device: torch.device,
+    weight_decay: float = 1e-4,
+    dropout: float = 0.3,
+    scheduler_name: str = "cosine",
+    augment: bool = False,
 ) -> tuple[dict[str, Any], np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -219,9 +272,17 @@ def _train_dl_fold(
         neg / max(pos, 1.0) if pos > 0 else 1.0, dtype=torch.float32, device=device
     )
 
-    model: nn.Module = ResNet1D().to(device) if model_name == "resnet1d" else CNNBiLSTM().to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(epochs, 1))
+    model: nn.Module = (
+        ResNet1D(dropout=dropout).to(device)
+        if model_name == "resnet1d"
+        else CNNBiLSTM(dropout=dropout).to(device)
+    )
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    scheduler = (
+        torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(epochs, 1))
+        if scheduler_name == "cosine"
+        else None
+    )
     criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
     best_val_auc = -1.0
@@ -236,13 +297,16 @@ def _train_dl_fold(
         loss_sum = 0.0
         for bx, by in train_loader:
             bx, by = bx.to(device), by.to(device)
+            if augment:
+                bx = augment_ecg_batch(bx)
             optimizer.zero_grad()
             loss = criterion(model(bx), by)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
             loss_sum += float(loss.item()) * len(bx)
-        scheduler.step()
+        if scheduler is not None:
+            scheduler.step()
         train_loss = loss_sum / max(len(train_ds), 1)
 
         va_p = _predict_dl(model, x_va, device, batch_size=max(batch_size, 64))
@@ -347,6 +411,11 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--dropout", type=float, default=0.3)
+    parser.add_argument("--scheduler", choices=("none", "cosine"), default="cosine")
+    parser.add_argument("--per-record-norm", action="store_true")
+    parser.add_argument("--augment", action="store_true")
     parser.add_argument("--patience", type=int, default=7)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--aggregate-only", action="store_true")
@@ -357,6 +426,9 @@ def main() -> None:
         return
 
     patients = load_processed_records(args.data_dir)
+    if args.per_record_norm:
+        patients = normalize_per_record(patients)
+        print("Applied per-record z-score normalization", flush=True)
     subject_clusters, _ = load_subject_clusters(args.subject_map)
     folds = build_stratified_cv_folds(
         subject_clusters,
@@ -422,6 +494,10 @@ def main() -> None:
                 seed=args.seed + k,
                 patience=args.patience,
                 device=device,
+                weight_decay=args.weight_decay,
+                dropout=args.dropout,
+                scheduler_name=args.scheduler,
+                augment=args.augment,
             )
 
         metrics["fold"] = k
@@ -437,6 +513,11 @@ def main() -> None:
             "epochs": args.epochs,
             "batch_size": args.batch_size,
             "lr": args.lr,
+            "weight_decay": args.weight_decay,
+            "dropout": args.dropout,
+            "scheduler": args.scheduler,
+            "per_record_norm": args.per_record_norm,
+            "augment": args.augment,
             "patience": args.patience,
             "device": str(device),
             "git_sha": git_sha,
