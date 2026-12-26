@@ -17,6 +17,7 @@ from sqlalchemy import (
     delete,
     or_,
     select,
+    text,
     update,
 )
 from sqlalchemy.engine import CursorResult
@@ -27,7 +28,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./apnea_jobs.db")
 _connect_args = (
     {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 )
-engine = create_engine(DATABASE_URL, connect_args=_connect_args, future=True)
+# pre_ping replaces connections that died, for example after a database restart.
+engine = create_engine(DATABASE_URL, connect_args=_connect_args, future=True, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
 
@@ -84,7 +86,14 @@ class JobPayload(Base):
 
 def init_db(target_engine=None) -> None:
     """Create database tables if they do not already exist."""
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    if eng.dialect.name != "postgresql":
+        Base.metadata.create_all(bind=eng)
+        return
+    # The API and worker start together; without a lock both may try to create the tables.
+    with eng.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(727274)"))
+        Base.metadata.create_all(bind=conn)
 
 
 def fail_exhausted_jobs(session: Session, now: datetime | None = None) -> int:

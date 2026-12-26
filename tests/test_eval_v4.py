@@ -94,9 +94,11 @@ def test_resume_requires_predictions_and_matching_config(tmp_path):
     js, npz = tmp_path / "f.json", tmp_path / "f_preds.npz"
     js.write_text("{}")
     assert not is_run_complete(js, npz, {"epochs": 20})
-    np.savez(npz, run_config=json.dumps({"epochs": 5}))
+    np.savez(npz, run_config=json.dumps({"epochs": 5}), y_true=[0, 1], y_prob=[0.1, 0.9])
     assert not is_run_complete(js, npz, {"epochs": 20})
     assert is_run_complete(js, npz, {"epochs": 5})
+    npz.write_bytes(npz.read_bytes()[:100])  # cut off by a crash
+    assert not is_run_complete(js, npz, {"epochs": 5})
 
 
 def test_update_readme_inserts_once_then_replaces(tmp_path):

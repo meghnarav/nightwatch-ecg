@@ -232,6 +232,8 @@ def save_run(output_dir, config, metrics_payload, model_state):
     """Persist config.json, metrics.json, and model.pt in output_dir."""
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    # model.pt goes last and marks the run as finished, so drop any older one first.
+    (out / "model.pt").unlink(missing_ok=True)
     (out / "config.json").write_text(json.dumps(json_safe(config), indent=2))
     (out / "metrics.json").write_text(json.dumps(json_safe(metrics_payload), indent=2))
     torch.save(model_state, out / "model.pt")

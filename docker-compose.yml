@@ -14,6 +14,7 @@ services:
       retries: 5
 
   api:
+    image: nightwatch-ecg-backend
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -24,6 +25,8 @@ services:
       MODEL_ARCH: bilstm  # run_cv writes a bilstm checkpoint to ./models
       MODEL_PATH: /app/models/best_model.pt
       LOCKED_THRESHOLD: "0.50"
+      # Comma-separated dashboard addresses besides localhost:3000
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     volumes:
       - ./models:/app/models:ro
     depends_on:
@@ -31,6 +34,7 @@ services:
         condition: service_healthy
 
   worker:
+    image: nightwatch-ecg-backend
     build:
       context: ./backend
       dockerfile: Dockerfile

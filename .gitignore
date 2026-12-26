@@ -8,6 +8,8 @@ runs/
 *.npz
 results/**/*.pt
 results/**/*.npz
+# v4 per-minute predictions: small, and evaluate_v4 needs them
+!results/dl_cv_v4/**/*_preds.npz
 *.db
 *.log
 node_modules/

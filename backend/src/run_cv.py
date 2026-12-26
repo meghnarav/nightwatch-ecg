@@ -11,12 +11,12 @@ import torch
 
 try:
     from .evaluate import summarize_across_folds, within_recording_aucs
-    from .models import DP_SCOPE_MESSAGE
+    from .models import DP_SCOPE_MESSAGE, build_model
     from .train_central import json_safe, load_patients, predict_recordings, select_device
     from .train_federated import run_dp_sweep, run_federated_training
 except ImportError:
     from evaluate import summarize_across_folds, within_recording_aucs
-    from models import DP_SCOPE_MESSAGE
+    from models import DP_SCOPE_MESSAGE, build_model
     from train_central import json_safe, load_patients, predict_recordings, select_device
     from train_federated import run_dp_sweep, run_federated_training
 
@@ -91,6 +91,29 @@ def build_cv_clinic_folds(
         folds.append(clinics)
 
     return folds
+
+
+def load_finished_run(
+    run_dir: Path, expected: dict[str, Any], fixed_pos_weight: float, device: torch.device
+) -> tuple[torch.nn.Module, dict[str, Any]] | None:
+    """Return (model, metrics) of a finished run with the same settings, else None."""
+    try:
+        config = json.loads((run_dir / "config.json").read_text())
+        payload = json.loads((run_dir / "metrics.json").read_text())
+        if any(config[k] != v for k, v in expected.items()):
+            return None
+        if any(w != fixed_pos_weight for w in config["pos_weight_per_client"].values()):
+            return None
+        model = build_model(expected["model"], use_dp=False).to(device)
+        model.load_state_dict(
+            torch.load(run_dir / "model.pt", map_location=device, weights_only=True)
+        )
+    except Exception:  # missing, cut off mid-write or incompatible: train it again
+        return None
+    op = payload["validation_operating_point"]
+    if op.get("threshold") is None:
+        op["threshold"] = float("inf")  # JSON stores infinity as null
+    return model, payload
 
 
 def _fold_within_rec_summary(
@@ -196,7 +219,20 @@ def run_cv(
                 st_rounds = 1 if strategy == "centralized" else rounds
                 st_local = epochs if strategy == "centralized" else local_epochs
                 run_dir = out / f"fold_{fold_idx}" / f"{strategy}_seed_{seed}"
-                model, payload = run_federated_training(
+                expected = {
+                    "model": "bilstm",
+                    "strategy": strategy,
+                    "rounds": st_rounds,
+                    "local_epochs": st_local,
+                    "batch_size": batch_size,
+                    "learning_rate": learning_rate,
+                    "seed": seed,
+                    "clinics": clinic_splits,
+                }
+                finished = load_finished_run(run_dir, expected, fixed_pos_weight, device)
+                if finished is not None:
+                    print(f"[skip] {run_dir} is already finished", flush=True)
+                model, payload = finished or run_federated_training(
                     patients=patients,
                     model_name="bilstm",
                     strategy=strategy,
