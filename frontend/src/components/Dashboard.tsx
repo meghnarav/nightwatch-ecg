@@ -248,6 +248,22 @@ export function Dashboard() {
         {/* Summary Strip */}
         {result ? (
           <>
+            {result.signal_quality && !result.signal_quality.reliable && (
+              <section
+                role="alert"
+                className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"
+              >
+                <h2 className="text-sm font-semibold">
+                  Signal looks unreliable. Do not trust this result.
+                </h2>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs">
+                  {result.signal_quality.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="text-xs font-medium text-slate-500">
@@ -255,7 +271,7 @@ export function Dashboard() {
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-1.5">
                   <span className="text-2xl font-semibold tabular-nums text-slate-900">
-                    {result.apnea_minutes_per_hour.toFixed(2)}
+                    {result.apnea_minutes_per_hour?.toFixed(2) ?? "–"}
                   </span>
                   <span className="text-xs text-slate-500">min / scorable hr</span>
                 </div>

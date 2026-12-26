@@ -1,0 +1,15 @@
+{
+  "model_arch": "m1",
+  "trained_on": "all 35 labeled PhysioNet Apnea-ECG recordings",
+  "seed": 42,
+  "epochs": 20,
+  "locked_threshold": 0.5409356355667114,
+  "validation_operating_point": {
+    "threshold": 0.5409356355667114,
+    "sensitivity": 0.7668560896943634,
+    "false_alarm_rate": 0.09988584474885845
+  },
+  "inner_cv_within_record_auc": 0.8666,
+  "inner_cv_note": "Each recording scored by the one member not trained on it; Platt scaling and threshold are fit on these same scores.",
+  "note": "Not for clinical use. Research prototype only."
+}

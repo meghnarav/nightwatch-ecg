@@ -17,4 +17,7 @@ node_modules/
 *.tsbuildinfo
 .env*
 !.env.example
-models/
+models/*
+# The demo model is about 60 KB, so a fresh clone can run the demo
+!models/m1/
+!models/m1/best_model.pt

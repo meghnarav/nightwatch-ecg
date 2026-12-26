@@ -69,6 +69,16 @@ def extract_v3_features(raw_dir: Path, rec: str) -> np.ndarray:
     return _stack_feature_context(feats, context_minutes=5)
 
 
+def minute_windows(arr: np.ndarray, n_min: int, context_minutes: int = 2, fs: float = 2.0) -> np.ndarray:
+    """One (3, T) window per minute, centered on it, with edge values repeated."""
+    step, half = int(60 * fs), int(context_minutes * 60 * fs)
+    padded = np.pad(arr, ((0, 0), (half, half)), mode="edge")
+    windows = np.zeros((n_min, 3, step + 2 * half), dtype=np.float32)
+    for m in range(n_min):
+        windows[m] = padded[:, m * step : (m + 1) * step + 2 * half]
+    return windows
+
+
 def build_dataset_index(
     rr_edr_dir: Path,
     raw_dir: Path,
@@ -83,8 +93,6 @@ def build_dataset_index(
     if with_features:
         with ProcessPoolExecutor() as ex:
             v3_feats = dict(zip(records, ex.map(extract_v3_features, [raw_dir] * len(records), records)))
-    win_samples = int((2 * context_minutes + 1) * 60 * fs)
-    half = int(context_minutes * 60 * fs)
     step = int(60 * fs)
 
     for rec in records:
@@ -96,13 +104,7 @@ def build_dataset_index(
         n_min = min(len(labels), arr.shape[1] // step)
         labels = labels[:n_min]
 
-        # Pad edges by reflecting/repeating boundary values
-        padded = np.pad(arr, ((0, 0), (half, half)), mode="edge")
-        windows = np.zeros((n_min, 3, win_samples), dtype=np.float32)
-        for m in range(n_min):
-            lo = m * step
-            hi = lo + win_samples
-            windows[m] = padded[:, lo:hi]
+        windows = minute_windows(arr, n_min, context_minutes, fs)
 
         # M1 takes no features; an empty array keeps stacking uniform.
         feats = v3_feats.get(rec, np.zeros((n_min, 0), dtype=np.float32))

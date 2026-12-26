@@ -130,15 +130,18 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 
 ## Demo App
 
-A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them, and a Next.js dashboard shows the result. It runs the earlier `bilstm` model, not the v4 models. It needs the processed data and Docker:
+A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them with M1, and a Next.js dashboard shows the result. The trained model is in this repository (`models/m1/`), so all you need is Docker and Node:
 
 ```sh
-python -m backend.src.run_cv --output-dir runs/cv_6fold  # trains models/best_model.pt once; resumes if interrupted
-docker compose up --build             # API on :8000, plus the worker and database
+docker compose up -d --build          # API on :8000, plus the worker and database
 cd frontend && npm ci && npm run dev  # dashboard on :3000
 ```
 
-If the dashboard runs anywhere other than `localhost:3000`, give its address to the API, for example `ALLOWED_ORIGINS=https://your-dashboard.example docker compose up`, or the API will reject it. Raw ECG uploads are deleted once a job completes or fails.
+- **Model:** the study's M1 recipe, trained on all 35 labeled recordings. It has no held-out score of its own; the cross-validated v4 results are the evidence for the recipe. Uploading a PhysioNet `a`, `b` or `c` recording only shows the model its own training data. To retrain it (a few minutes): `python -m backend.src.demo_m1`.
+- **Signal warning:** the dashboard warns when two independent heartbeat detectors agree on under 95% of beats, when heartbeats can be followed in under 80% of minutes, or when a recording is shorter than an hour. The 95% limit was picked on the study's own recordings, where it catches all 6 with poor beat detection and also flags 5 of the other 29. A recording with no warning can still be scored wrongly.
+- **Minutes without usable heartbeats** are not scored. The study did score them, so apnea minutes per hour can differ slightly from the study's.
+- **Dashboard address:** if it runs anywhere other than `localhost:3000`, tell the API, for example `ALLOWED_ORIGINS=https://your-dashboard.example docker compose up`, or it will be rejected.
+- **Privacy:** raw ECG uploads are deleted once a job completes or fails.
 
 ## Dataset Download
 
