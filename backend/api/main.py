@@ -25,7 +25,8 @@ else:
     from src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
 
 ALLOWED_EXTENSIONS = {".npy", ".csv"}
-MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
+# A full night at 100 Hz is about 24 MB as float64 .npy and more as CSV.
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(64 * 1024 * 1024)))
 MODEL_ARCH = os.getenv("MODEL_ARCH", "cnn").lower()
 MODEL_PATH = os.getenv("MODEL_PATH", "")
 MODEL_VERSION = os.getenv(
@@ -142,12 +143,13 @@ extra_origins = os.getenv("ALLOWED_ORIGINS", "")
 if extra_origins:
     allowed_origins.extend([o.strip() for o in extra_origins.split(",") if o.strip()])
 
-app = FastAPI(title="apnea-ecg-fl API", version="2.0.0", lifespan=_lifespan)
+app = FastAPI(title="nightwatch-ecg API", version="2.0.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
+    # Opt-in only: a pattern such as *.vercel.app would admit anyone's deployment.
+    allow_origin_regex=os.getenv("ALLOWED_ORIGIN_REGEX") or None,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -210,7 +212,7 @@ async def create_analysis_job(
 ):
     """Validate uploaded ECG (.csv/.npy) and enqueue job in PostgreSQL."""
     filename = file.filename or "upload.npy"
-    raw = await file.read()
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
     signal = parse_uploaded_ecg(filename, raw, sample_rate)
 
     init_db()

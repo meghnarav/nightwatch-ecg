@@ -37,7 +37,7 @@ else:
 
 MODEL_ARCH = os.getenv("MODEL_ARCH", "cnn").lower()
 MODEL_PATH = os.getenv("MODEL_PATH", "")
-MODEL_VERSION = os.getenv("MODEL_VERSION", f"{MODEL_ARCH}-1d-demo")
+MODEL_VERSION = os.getenv("MODEL_VERSION", f"{MODEL_ARCH}-1d-v1")
 LEASE_SECONDS = int(os.getenv("WORKER_LEASE_SECONDS", "120"))
 POLL_INTERVAL_SECONDS = float(os.getenv("WORKER_POLL_INTERVAL", "1.0"))
 
@@ -228,6 +228,7 @@ def process_next_job(
             refreshed.status = "completed"
             refreshed.result_json = json.dumps(result)
             refreshed.error = None
+            refreshed.locked_threshold = locked_thr
             refreshed.lease_expires_at = None
             session.delete(payload)
             session.commit()
@@ -260,6 +261,7 @@ def process_next_job(
             if failed is not None:
                 if failed.attempts >= failed.max_attempts:
                     failed.status = "failed"
+                    session.query(JobPayload).filter(JobPayload.job_id == job_id).delete()
                 else:
                     failed.status = "queued"
                 failed.error = str(exc)

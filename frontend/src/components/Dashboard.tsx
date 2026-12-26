@@ -43,7 +43,8 @@ export function Dashboard() {
 
   const pollJob = useCallback(async (id: string) => {
     setJobId(id);
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    // Full nights can take minutes on a CPU worker; give up after about 5.
+    for (let attempt = 0; attempt < 375; attempt += 1) {
       const res = await fetch(`${API_BASE}/api/v1/jobs/${id}`);
       if (!res.ok) throw new Error("Failed to poll job status");
       const data = (await res.json()) as JobResponse;
@@ -61,14 +62,15 @@ export function Dashboard() {
   }, []);
 
   const submitFile = useCallback(
-    async (file: File) => {
-      const parsedFs = Number(sampleRate);
+    async (file: File, rate: string = sampleRate) => {
+      const parsedFs = Number(rate);
       if (!Number.isFinite(parsedFs) || parsedFs <= 0) {
         setJobError("Enter a valid explicit sample rate in Hz (e.g., 100).");
         return;
       }
       setSubmitting(true);
       setJobError(null);
+      setResult(null);
       setJobStatus("uploading");
 
       try {
@@ -116,7 +118,7 @@ export function Dashboard() {
       setSampleRate(String(sample.sample_rate));
       const csvBlob = new Blob([sample.samples.join(",")], { type: "text/csv" });
       const file = new File([csvBlob], sample.filename, { type: "text/csv" });
-      await submitFile(file);
+      await submitFile(file, String(sample.sample_rate));
     } catch (err) {
       setJobStatus("failed");
       setJobError(err instanceof Error ? err.message : "Failed to load sample");
@@ -155,7 +157,7 @@ export function Dashboard() {
             <div className="flex items-center gap-2.5">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-emeraldBrand" />
               <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                apnea-ecg-fl
+                nightwatch-ecg
               </h1>
             </div>
             <p className="mt-1 text-xs text-slate-500">
@@ -371,7 +373,7 @@ export function Dashboard() {
         )}
 
         <footer className="mt-8 border-t border-slate-100 pt-4 text-center text-xs text-slate-400">
-          Research project on PhysioNet Apnea-ECG (70 records). Reports apnea minutes per scorable hour — not AHI. Not for clinical use.
+          Research project on PhysioNet Apnea-ECG (35 labeled recordings). Reports apnea minutes per scorable hour — not AHI. Not for clinical use.
         </footer>
       </div>
     </div>

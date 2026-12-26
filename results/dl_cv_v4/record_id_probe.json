@@ -1,0 +1,7 @@
+{
+  "n_records": 35,
+  "chance_accuracy": 0.0286,
+  "raw_ecg_accuracy": 0.8809,
+  "rr_edr_accuracy": 0.5218,
+  "method": "multinomial logistic regression on 5-min log power spectra; first half trains, second half tests"
+}

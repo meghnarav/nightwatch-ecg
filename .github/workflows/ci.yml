@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, rebuild, dl-rebuild]
+    branches: [main]
   pull_request:
-    branches: [main, rebuild, dl-rebuild]
+    branches: [main]
 
 jobs:
   backend-tests:
@@ -33,4 +33,17 @@ jobs:
       - name: Run pytest release gates
         env:
           DATABASE_URL: postgresql+psycopg2://apnea:apnea_ci_password@localhost:5432/apnea
-        run: pytest -v tests/ backend/tests/test_pipeline.py
+        run: pytest -v tests/ backend/tests/
+
+  frontend-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npx tsc --noEmit
