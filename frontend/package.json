@@ -8,22 +8,22 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:browser-demo": "node scripts/build-browser-demo.mjs",
     "start": "next start",
     "lint": "next lint"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
     "next": "^15.3.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "recharts": "^2.15.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
+    "pyodide": "314.0.8",
     "typescript": "^5.7.2"
   },
   "overrides": {

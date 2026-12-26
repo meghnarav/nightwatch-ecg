@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 import scipy.signal as sig
-import wfdb
 
 
 def _bandpass(x: np.ndarray, fs: float, low: float = 5.0, high: float = 15.0) -> np.ndarray:
@@ -184,6 +183,8 @@ def extract_signals(ecg: np.ndarray, fs: float, fs_out: float = 2.0) -> tuple[np
 
 
 def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dict]:
+    import wfdb  # here, because the browser demo imports this module without it
+
     rec = wfdb.rdrecord(str(rec_path))
     ecg = rec.p_signal[:, 0].astype(np.float64)
     fs = float(rec.fs)

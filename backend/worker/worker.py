@@ -20,11 +20,11 @@ if __package__ == "backend.worker":
         extend_job_lease,
         init_db,
     )
-    from ..src.demo_m1 import M1Ensemble, score_recording
-    from ..src.evaluate import apnea_rate_summary
+    from ..src.demo_m1 import M1Ensemble
     from ..src.model_meta import read_model_threshold
     from ..src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from ..src.preprocess import preprocess_signal
+    from ..src.screening import build_result, screen_with_m1
 else:
     from api.db import (
         AnalysisJob,
@@ -34,11 +34,11 @@ else:
         extend_job_lease,
         init_db,
     )
-    from src.demo_m1 import M1Ensemble, score_recording
-    from src.evaluate import apnea_rate_summary
+    from src.demo_m1 import M1Ensemble
     from src.model_meta import read_model_threshold
     from src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from src.preprocess import preprocess_signal
+    from src.screening import build_result, screen_with_m1
 
 MODEL_ARCH = os.getenv("MODEL_ARCH", "m1").lower()
 MODEL_PATH = os.getenv("MODEL_PATH", "")
@@ -160,25 +160,6 @@ def process_next_job(
                 raise ValueError("missing ECG payload bytes for job")
 
             signal = np.frombuffer(payload.signal_bytes, dtype=np.float32)
-            # Identical shared preprocessing entrypoint used by training.
-            prep = preprocess_signal(signal, labels=None, sample_rate=job.sample_rate)
-            _refresh_lease()
-
-            quality_ok = prep["quality_ok"]
-            reasons = list(prep["quality_reasons"])
-            signal_quality = None
-            if isinstance(model, M1Ensemble):
-                # M1 reads heartbeat timing from the whole recording, not ECG windows.
-                scored = score_recording(model, signal, job.sample_rate)
-                _refresh_lease()
-                probs, signal_quality = scored["probs"], scored["signal_quality"]
-                reasons = [
-                    "no_usable_heartbeats" if ok and not beats else reason
-                    for ok, beats, reason in zip(quality_ok, scored["beats_ok"], reasons, strict=True)
-                ]
-                quality_ok = quality_ok & scored["beats_ok"]
-            else:
-                probs = run_inference(model, prep["windows"], heartbeat_cb=_refresh_lease)
             sidecar_thr = load_model_threshold(
                 model_path=model_path, fallback=float(job.locked_threshold)
             )
@@ -187,31 +168,18 @@ def process_next_job(
                 if sidecar_thr is not None
                 else float(job.locked_threshold)
             )
-            rate = apnea_rate_summary(
-                probs,
-                quality_ok=quality_ok,
-                threshold=locked_thr,
-            )
-            minutes = [
-                {
-                    "minute_index": i,
-                    "apnea_prob": round(float(probs[i]), 4),
-                    "quality_ok": bool(quality_ok[i]),
-                    "quality_reason": reasons[i],
-                    "flagged": bool(quality_ok[i] and probs[i] >= locked_thr),
-                }
-                for i in range(len(probs))
-            ]
-            result = {
-                "job_id": job_id,
-                "model_version": job.model_version,
-                "sample_rate": job.sample_rate,
-                "locked_threshold": locked_thr,
-                **rate,
-                "signal_quality": signal_quality,
-                "minutes": minutes,
-                "disclaimer": "Not for clinical use. Research prototype only.",
-            }
+            if isinstance(model, M1Ensemble):
+                result = screen_with_m1(model, signal, job.sample_rate, locked_thr, job.model_version)
+                _refresh_lease()
+            else:
+                # Identical shared preprocessing entrypoint used by training.
+                prep = preprocess_signal(signal, labels=None, sample_rate=job.sample_rate)
+                _refresh_lease()
+                probs = run_inference(model, prep["windows"], heartbeat_cb=_refresh_lease)
+                result = build_result(
+                    probs, prep["quality_ok"], prep["quality_reasons"], None, job.sample_rate, locked_thr, job.model_version
+                )
+            result = {"job_id": job_id, **result}
             refreshed = (
                 session.query(AnalysisJob)
                 .filter(
@@ -241,7 +209,7 @@ def process_next_job(
                 event="job_completed",
                 job_id=job_id,
                 worker_id=active_worker,
-                coverage_pct=rate["coverage_pct"],
+                coverage_pct=result["coverage_pct"],
                 model_version=job.model_version,
             )
             return job_id

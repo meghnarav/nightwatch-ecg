@@ -1,6 +1,5 @@
 """FastAPI service: validated ECG uploads, PostgreSQL job queue, and JSON export."""
 
-import io
 import json
 import logging
 import os
@@ -18,13 +17,14 @@ from fastapi.responses import JSONResponse
 if __package__ == "backend.api":
     from ..src.model_meta import read_model_threshold
     from ..src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
+    from ..src.screening import parse_ecg
     from .db import AnalysisJob, JobPayload, SessionLocal, init_db
 else:
     from api.db import AnalysisJob, JobPayload, SessionLocal, init_db
     from src.model_meta import read_model_threshold
     from src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
+    from src.screening import parse_ecg
 
-ALLOWED_EXTENSIONS = {".npy", ".csv"}
 # A full night at 100 Hz is about 24 MB as float64 .npy and more as CSV.
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(64 * 1024 * 1024)))
 MODEL_ARCH = os.getenv("MODEL_ARCH", "m1").lower()
@@ -77,62 +77,15 @@ def _log_json(**fields):
 
 def parse_uploaded_ecg(filename: str, raw: bytes, sample_rate: int) -> np.ndarray:
     """Validate uploaded .npy/.csv file strictly (allow_pickle=False, size cap, fs)."""
-    ext = Path(filename).suffix.lower()
-    if ext not in ALLOWED_EXTENSIONS:
-        allowed = sorted(ALLOWED_EXTENSIONS)
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported extension '{ext}'. Allowed: {allowed}",
-        )
-    if len(raw) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=413,
             detail=f"File exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit",
         )
-    if sample_rate != SAMPLE_RATE:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Unsupported sample_rate {sample_rate} Hz; expected {SAMPLE_RATE} Hz"
-            ),
-        )
-
     try:
-        if ext == ".npy":
-            arr = np.load(io.BytesIO(raw), allow_pickle=False)
-        else:
-            text = raw.decode("utf-8")
-            arr = np.loadtxt(io.StringIO(text), delimiter=",")
-    except Exception as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not safely parse ECG upload: {exc}",
-        ) from exc
-
-    if arr.dtype == object:
-        raise HTTPException(
-            status_code=400, detail="Object arrays / pickled objects are not allowed"
-        )
-    arr = np.asarray(arr, dtype=np.float32)
-    if arr.ndim == 2 and 1 in arr.shape:
-        arr = arr.reshape(-1)
-    if arr.ndim != 1:
-        raise HTTPException(
-            status_code=400,
-            detail=f"ECG upload must be 1D (got shape {list(arr.shape)})",
-        )
-    if len(arr) < WINDOW_SAMPLES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Need at least {WINDOW_SAMPLES} samples (1 minute at 100 Hz)",
-        )
-    if not np.all(np.isfinite(arr)):
-        raise HTTPException(
-            status_code=400, detail="ECG array contains NaN or infinite values"
-        )
-    return arr
+        return parse_ecg(filename, raw, sample_rate)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @asynccontextmanager

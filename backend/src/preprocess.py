@@ -5,9 +5,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-import wfdb
 from scipy.signal import butter, sosfiltfilt
-from sklearn.model_selection import GroupKFold
 
 SAMPLE_RATE = 100
 WINDOW_SAMPLES = 60 * SAMPLE_RATE  # 6,000 samples per 1-minute window
@@ -36,6 +34,8 @@ def record_group(record_id: str) -> str:
 
 def load_record(record_id: str, data_dir: str | Path = "data/raw"):
     """Return one ECG channel and minute labels (1=apnea, 0=normal)."""
+    import wfdb  # here, because the browser demo imports this module without it
+
     record_path = Path(data_dir) / record_id
     record = wfdb.rdrecord(str(record_path))
     if record.fs != SAMPLE_RATE:
@@ -224,6 +224,8 @@ def split_patient_ids(
     subject_map: dict[str, str] | None = None,
 ) -> dict[str, np.ndarray]:
     """Split record IDs by subject via GroupKFold so no subject crosses splits."""
+    from sklearn.model_selection import GroupKFold
+
     fractions = np.asarray([train, val, test], dtype=float)
     if np.any(fractions <= 0) or not np.isclose(fractions.sum(), 1.0):
         raise ValueError("train, val, and test fractions must be positive and sum to 1")
