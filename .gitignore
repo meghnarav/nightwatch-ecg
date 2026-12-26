@@ -21,3 +21,8 @@ models/*
 # The demo model is about 60 KB, so a fresh clone can run the demo
 !models/m1/
 !models/m1/best_model.pt
+!models/m1/best_model.npz
+!frontend/public/examples/*.npz
+# Copied from backend/ and models/ when the browser demo is built
+frontend/public/demo/
+frontend/out/

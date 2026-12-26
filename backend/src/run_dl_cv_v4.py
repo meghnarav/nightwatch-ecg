@@ -41,9 +41,11 @@ from torch.utils.data import DataLoader, Dataset
 try:
     from .models_dl import _stack_feature_context, extract_rr_edr_features
     from .preprocess import load_record, preprocess_signal
+    from .screening import minute_windows
 except ImportError:
     from models_dl import _stack_feature_context, extract_rr_edr_features
     from preprocess import load_record, preprocess_signal
+    from screening import minute_windows
 
 
 def set_seed(seed: int) -> None:
@@ -67,16 +69,6 @@ def extract_v3_features(raw_dir: Path, rec: str) -> np.ndarray:
     windows = preprocess_signal(signal, labels=labels)["windows"]
     feats = np.stack([extract_rr_edr_features(w) for w in windows])
     return _stack_feature_context(feats, context_minutes=5)
-
-
-def minute_windows(arr: np.ndarray, n_min: int, context_minutes: int = 2, fs: float = 2.0) -> np.ndarray:
-    """One (3, T) window per minute, centered on it, with edge values repeated."""
-    step, half = int(60 * fs), int(context_minutes * 60 * fs)
-    padded = np.pad(arr, ((0, 0), (half, half)), mode="edge")
-    windows = np.zeros((n_min, 3, step + 2 * half), dtype=np.float32)
-    for m in range(n_min):
-        windows[m] = padded[:, m * step : (m + 1) * step + 2 * half]
-    return windows
 
 
 def build_dataset_index(

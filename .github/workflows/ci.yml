@@ -47,3 +47,29 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Build the browser demo
+        env:
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+        run: npm run build:browser-demo
+      - name: Keep the built site for publishing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/out
+
+  # The public demo on GitHub Pages changes only when main passes every check.
+  publish-demo:
+    needs: [backend-tests, frontend-typecheck]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

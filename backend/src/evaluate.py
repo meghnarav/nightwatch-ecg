@@ -19,42 +19,10 @@ from torch import nn
 
 try:
     from .preprocess import get_subject_id, record_group
+    from .screening import apnea_rate_summary
 except ImportError:
     from preprocess import get_subject_id, record_group
-
-
-def apnea_rate_summary(probabilities, quality_ok=None, threshold=0.5):
-    """Report flagged apnea minutes per scorable hour (never fabricates AHI tiers)."""
-    probs = np.asarray(probabilities, dtype=float)
-    mask = (
-        np.ones(len(probs), dtype=bool)
-        if quality_ok is None
-        else np.asarray(quality_ok, dtype=bool)
-    )
-    if len(probs) != len(mask):
-        raise ValueError("probabilities and quality_ok must have the same length")
-
-    total_minutes = len(probs)
-    scorable_minutes = int(mask.sum())
-    unscorable_minutes = total_minutes - scorable_minutes
-    flagged_minutes = int(np.sum((probs >= threshold) & mask))
-    scorable_hours = scorable_minutes / 60.0
-    apnea_min_per_hr = (
-        round(float(flagged_minutes / scorable_hours), 2)
-        if scorable_hours > 0
-        else None
-    )
-    coverage_pct = round(
-        (scorable_minutes / total_minutes * 100.0) if total_minutes > 0 else 0.0, 2
-    )
-    return {
-        "apnea_minutes_per_hour": apnea_min_per_hr,
-        "flagged_minutes": flagged_minutes,
-        "scorable_minutes": scorable_minutes,
-        "unscorable_minutes": unscorable_minutes,
-        "total_minutes": total_minutes,
-        "coverage_pct": coverage_pct,
-    }
+    from screening import apnea_rate_summary
 
 
 def compute_classification_report(

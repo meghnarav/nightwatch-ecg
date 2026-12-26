@@ -1,397 +1,288 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatMinuteOffset } from "@/lib/metrics";
-import { HealthStatus, JobResponse, ScreeningResult } from "@/lib/types";
-import { OvernightTimeline } from "./OvernightTimeline";
+import { BASE_PATH, BROWSER_DEMO, fetchExample, screenInBrowser } from "@/lib/browserDemo";
+import { clock, describeMinute, flaggedStretches } from "@/lib/night";
+import { JobResponse, ScreeningResult } from "@/lib/types";
+import { NightStrips } from "./NightStrips";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(
-  /\/$/,
-  ""
-);
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const REPO = "https://github.com/meghnarav/nightwatch-ecg";
+
+interface Shown {
+  source: string;
+  result: ScreeningResult;
+}
+
+async function scoreWithApi(file: File, sampleRate: number, onStatus: (s: string) => void): Promise<ScreeningResult> {
+  onStatus("Uploading the recording…");
+  const form = new FormData();
+  form.append("file", file);
+  form.append("sample_rate", String(sampleRate));
+  const res = await fetch(`${API_BASE}/api/v1/jobs`, { method: "POST", body: form });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err.detail === "string" ? err.detail : `The upload failed (${res.status}).`);
+  }
+  const { job_id } = (await res.json()) as { job_id: string };
+  onStatus("Scoring each minute…");
+  // Full nights can take minutes on a slow machine; give up after about 5.
+  for (let attempt = 0; attempt < 375; attempt += 1) {
+    const poll = await fetch(`${API_BASE}/api/v1/jobs/${job_id}`);
+    if (!poll.ok) throw new Error("Lost contact with the scoring service. Try again.");
+    const job = (await poll.json()) as JobResponse;
+    if (job.status === "failed") throw new Error(job.error || "Scoring failed.");
+    if (job.status === "completed" && job.result) return job.result;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  throw new Error("Scoring took longer than 5 minutes. Check that the worker is running.");
+}
+
+function saveResult({ result }: Shown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `nightwatch_${result.job_id}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function Answer({ source, result }: Shown) {
+  const { flagged_minutes: flagged, scorable_minutes: scored, unscorable_minutes: skipped } = result;
+  const unsure = result.signal_quality?.reliable === false;
+  return (
+    <div className={unsure ? "unsure" : undefined}>
+      {unsure && (
+        <section className="caution" role="alert">
+          <h2>Don&rsquo;t trust this result. The signal looks unreliable.</h2>
+          <ul>
+            {result.signal_quality?.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="source">{source}</p>
+      {scored === 0 ? (
+        <h2 className="answer">No minute of this recording could be scored</h2>
+      ) : (
+        <h2 className="answer">
+          <strong>
+            {flagged} of {scored}
+          </strong>{" "}
+          scored minutes look like apnea
+        </h2>
+      )}
+      <p className="lede">
+        {result.apnea_minutes_per_hour !== null &&
+          `That is about ${Math.round(result.apnea_minutes_per_hour)} minutes in every scored hour. `}
+        {skipped > 0 && `Another ${skipped} ${skipped === 1 ? "minute was" : "minutes were"} too noisy to score.`}
+      </p>
+    </div>
+  );
+}
 
 export function Dashboard() {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [apiOnline, setApiOnline] = useState(false);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [sampleRate, setSampleRate] = useState("100");
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [jobStatus, setJobStatus] = useState<string>("idle");
-  const [jobError, setJobError] = useState<string | null>(null);
-  const [result, setResult] = useState<ScreeningResult | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
+  // Open on a finished example instead of an empty page.
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE}/api/v1/health`)
-      .then((res) => {
-        if (!res.ok) throw new Error("offline");
-        return res.json() as Promise<HealthStatus>;
+    fetch(`${BASE_PATH}/examples/x01.json`)
+      .then((res) => (res.ok ? (res.json() as Promise<ScreeningResult>) : Promise.reject()))
+      .then((result) => {
+        if (active) setShown((now) => now ?? { source: "Example night, scored in advance", result: { ...result, job_id: "x01" } });
       })
-      .then((data) => {
-        if (!active) return;
-        setHealth(data);
-        setApiOnline(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        setApiOnline(false);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, []);
 
-  const pollJob = useCallback(async (id: string) => {
-    setJobId(id);
-    // Full nights can take minutes on a CPU worker; give up after about 5.
-    for (let attempt = 0; attempt < 375; attempt += 1) {
-      const res = await fetch(`${API_BASE}/api/v1/jobs/${id}`);
-      if (!res.ok) throw new Error("Failed to poll job status");
-      const data = (await res.json()) as JobResponse;
-      setJobStatus(data.status);
-      if (data.status === "failed") {
-        throw new Error(data.error || "Job failed");
-      }
-      if (data.status === "completed" && data.result) {
-        setResult(data.result);
-        return;
-      }
-      await new Promise((r) => setTimeout(r, 800));
-    }
-    throw new Error("Timed out waiting for worker");
+  useEffect(() => {
+    if (BROWSER_DEMO) return;
+    fetch(`${API_BASE}/api/v1/health`)
+      .then((res) => {
+        if (!res.ok) throw new Error();
+      })
+      .catch(() => setError("The scoring service isn’t running. Start it with “docker compose up”, then reload."));
   }, []);
 
-  const submitFile = useCallback(
-    async (file: File, rate: string = sampleRate) => {
-      const parsedFs = Number(rate);
-      if (!Number.isFinite(parsedFs) || parsedFs <= 0) {
-        setJobError("Enter a valid explicit sample rate in Hz (e.g., 100).");
-        return;
-      }
-      setSubmitting(true);
-      setJobError(null);
-      setResult(null);
-      setJobStatus("uploading");
-
-      try {
-        const form = new FormData();
-        form.append("file", file);
-        form.append("sample_rate", String(parsedFs));
-        const res = await fetch(`${API_BASE}/api/v1/jobs`, {
-          method: "POST",
-          body: form,
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ detail: "Upload rejected" }));
-          throw new Error(err.detail || `Upload failed (${res.status})`);
-        }
-        const created = (await res.json()) as { job_id: string; status: string };
-        setJobStatus(created.status);
-        await pollJob(created.job_id);
-      } catch (err) {
-        setJobStatus("failed");
-        setJobError(err instanceof Error ? err.message : "Upload failed");
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [sampleRate, pollJob]
-  );
-
-  const handleLoadSample = useCallback(async () => {
-    setJobError(null);
-    if (!apiOnline) {
-      setJobStatus("offline");
-      setJobError("API is offline. Start the backend service to analyze recordings.");
-      return;
-    }
-    setSubmitting(true);
-    setJobStatus("loading sample");
+  const score = useCallback(async (source: string, rate: number, load: () => Promise<File>) => {
+    setBusy(true);
+    setError("");
+    setStatus("Getting the recording…");
     try {
-      const res = await fetch(`${API_BASE}/api/v1/sample`);
-      if (!res.ok) throw new Error("Could not load sample ECG");
-      const sample = (await res.json()) as {
-        filename: string;
-        sample_rate: number;
-        samples: number[];
-      };
-      setSampleRate(String(sample.sample_rate));
-      const csvBlob = new Blob([sample.samples.join(",")], { type: "text/csv" });
-      const file = new File([csvBlob], sample.filename, { type: "text/csv" });
-      await submitFile(file, String(sample.sample_rate));
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error("Enter the sample rate your ECG was recorded at.");
+      const file = await load();
+      const result = await (BROWSER_DEMO ? screenInBrowser : scoreWithApi)(file, rate, setStatus);
+      setShown({ source, result });
+      setSelected(null);
+      setStatus("Done.");
     } catch (err) {
-      setJobStatus("failed");
-      setJobError(err instanceof Error ? err.message : "Failed to load sample");
-      setSubmitting(false);
+      setStatus("");
+      setError(err instanceof TypeError ? "Couldn’t connect. Check your connection and try again." : (err as Error).message);
+    } finally {
+      setBusy(false);
     }
-  }, [apiOnline, submitFile]);
+  }, []);
 
-  const handleExportJson = useCallback(() => {
-    if (!result) return;
-    if (apiOnline && jobId) {
-      window.location.href = `${API_BASE}/api/v1/jobs/${jobId}/export`;
-      return;
-    }
-    const blob = new Blob([JSON.stringify(result, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `apnea_job_${result.job_id}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [apiOnline, jobId, result]);
+  const loadSyntheticSample = async () => {
+    const res = await fetch(`${API_BASE}/api/v1/sample`);
+    if (!res.ok) throw new Error("Couldn’t load the sample.");
+    const sample = (await res.json()) as { filename: string; samples: number[] };
+    return new File([sample.samples.join(",")], sample.filename, { type: "text/csv" });
+  };
 
-  const flaggedMinutes = useMemo(
-    () => (result ? result.minutes.filter((m) => m.flagged) : []),
-    [result]
-  );
+  const result = shown?.result;
+  const stretches = useMemo(() => (result ? flaggedStretches(result.minutes).slice(0, 5) : []), [result]);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      <div className="mx-auto max-w-5xl px-5 py-7 sm:px-8">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emeraldBrand" />
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                nightwatch-ecg
-              </h1>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Single-lead ECG minute-level sleep apnea screening demo (benchmarks in README)
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                apiOnline
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  apiOnline ? "bg-emeraldBrand" : "bg-amber-500"
-                }`}
-              />
-              {apiOnline ? `API ok (${health?.model_version})` : "API offline"}
-            </span>
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
-              Not for clinical use
-            </span>
-          </div>
-        </header>
+    <div className="page">
+      <header className="masthead">
+        <h1>Nightwatch</h1>
+        <p>Finds the minutes of an overnight ECG that look like sleep apnea. Research prototype, not for clinical use.</p>
+        <a href={REPO}>Code and study results</a>
+      </header>
 
-        {/* Upload + Explicit Sample Rate + Job Status */}
-        <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-xs text-slate-600">
-                <span className="mb-1 block font-medium">Sample Rate (Hz)</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={sampleRate}
-                  onChange={(e) => setSampleRate(e.target.value)}
-                  className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-emeraldBrand"
-                />
-              </label>
+      <main>
+        <div className="top">
+          {shown ? <Answer {...shown} /> : <p className="source">Loading an example night…</p>}
 
-              <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-emeraldBrand hover:text-emeraldBrand-dark">
-                {submitting ? "Submitting..." : "Upload .csv / .npy"}
-                <input
-                  type="file"
-                  accept=".csv,.npy"
-                  disabled={submitting}
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) submitFile(file);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleLoadSample}
-                className="rounded-lg bg-emeraldBrand px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-emeraldBrand-dark disabled:opacity-60"
-              >
-                Load Sample
-              </button>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-xs text-slate-600">
-                Job status: <strong className="text-slate-900">{jobStatus}</strong>
-              </span>
-              {result && (
+          <div className="controls">
+            {BROWSER_DEMO ? (
+              <>
                 <button
                   type="button"
-                  onClick={handleExportJson}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-emeraldBrand hover:text-emeraldBrand-dark"
+                  className="main"
+                  disabled={busy}
+                  onClick={() => score("Example night, just scored on your device", 100, () => fetchExample("x01"))}
                 >
-                  Export JSON
+                  Score the example night live
                 </button>
-              )}
-            </div>
-          </div>
-          {jobError && (
-            <p className="mt-2.5 text-xs font-medium text-red-600">{jobError}</p>
-          )}
-        </section>
-
-        {/* Summary Strip */}
-        {result ? (
-          <>
-            {result.signal_quality && !result.signal_quality.reliable && (
-              <section
-                role="alert"
-                className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"
-              >
-                <h2 className="text-sm font-semibold">
-                  Signal looks unreliable. Do not trust this result.
-                </h2>
-                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs">
-                  {result.signal_quality.warnings.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </section>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => score("Example with a bad signal", 100, () => fetchExample("b03"))}
+                >
+                  Try a recording with a bad signal
+                </button>
+              </>
+            ) : (
+              <button type="button" className="main" disabled={busy} onClick={() => score("Synthetic 5-minute sample", 100, loadSyntheticSample)}>
+                Score a 5-minute sample
+              </button>
             )}
-
-            <section className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-xs font-medium text-slate-500">
-                  Apnea Minutes / Hour
-                </div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold tabular-nums text-slate-900">
-                    {result.apnea_minutes_per_hour?.toFixed(2) ?? "–"}
-                  </span>
-                  <span className="text-xs text-slate-500">min / scorable hr</span>
-                </div>
+            <div className="own">
+              <div className="own-row">
+                <label className={busy ? "file off" : "file"}>
+                  Open your own ECG
+                  <input
+                    type="file"
+                    accept=".csv,.npy"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) score(file.name, Number(sampleRate), async () => file);
+                    }}
+                  />
+                </label>
+                <label>
+                  recorded at
+                  <input type="number" min={1} value={sampleRate} onChange={(e) => setSampleRate(e.target.value)} />
+                  Hz
+                </label>
               </div>
+              <p className="note">
+                One lead, 100 samples a second, as .csv or .npy.
+                {BROWSER_DEMO && " It is scored on this device and never uploaded."}
+              </p>
+            </div>
+            <p className={error ? "status bad" : "status"} role="status">
+              {error || status}
+            </p>
+          </div>
+        </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-xs font-medium text-slate-500">Flagged Minutes</div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold tabular-nums text-slate-900">
-                    {result.flagged_minutes}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    / {result.scorable_minutes} scorable
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-xs font-medium text-slate-500">
-                  Quality Gate Coverage
-                </div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold tabular-nums text-slate-900">
-                    {result.coverage_pct.toFixed(1)}%
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    ({result.unscorable_minutes} rejected)
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-xs font-medium text-slate-500">
-                  Locked Val Threshold
-                </div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                    {result.locked_threshold.toFixed(2)}
-                  </span>
-                  <span className="text-xs text-slate-500">not user-tuned</span>
-                </div>
-              </div>
-            </section>
-
-            {/* Overnight Probability Timeline */}
-            <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Overnight Apnea Probability Timeline
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Shaded red regions indicate scorable minutes crossing the locked validation threshold.
-                  </p>
-                </div>
-                <span className="font-mono text-[11px] text-slate-500">
-                  Model: {result.model_version}
-                </span>
-              </div>
-              <div className="mt-4">
-                <OvernightTimeline
-                  minutes={result.minutes}
-                  lockedThreshold={result.locked_threshold}
-                />
-              </div>
-            </section>
-
-            {/* Flagged Minutes List */}
-            <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="text-sm font-semibold text-slate-900">
-                Flagged Minutes ({flaggedMinutes.length})
-              </h2>
-              {flaggedMinutes.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">
-                  No scorable minutes crossed the locked validation threshold.
-                </p>
-              ) : (
-                <div className="mt-3 max-h-[240px] overflow-y-auto rounded-lg border border-slate-100">
-                  <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-slate-50 text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2 font-medium">Minute</th>
-                        <th className="px-3 py-2 font-medium">Offset</th>
-                        <th className="px-3 py-2 font-medium">Probability</th>
-                        <th className="px-3 py-2 font-medium">Quality</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {flaggedMinutes.map((m) => (
-                        <tr key={m.minute_index}>
-                          <td className="px-3 py-1.5 font-mono text-slate-900">
-                            {m.minute_index}
-                          </td>
-                          <td className="px-3 py-1.5 font-mono text-slate-600">
-                            {formatMinuteOffset(m.minute_index)}
-                          </td>
-                          <td className="px-3 py-1.5 font-mono font-medium text-red-600">
-                            {(m.apnea_prob * 100).toFixed(1)}%
-                          </td>
-                          <td className="px-3 py-1.5 text-emerald-700">
-                            {m.quality_reason}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </>
-        ) : (
-          <section className="mt-6 rounded-xl border border-dashed border-slate-200 p-10 text-center text-xs text-slate-500">
-            Upload a 100 Hz single-lead ECG (<code>.csv</code> or <code>.npy</code>) with an explicit sample rate, or click <strong>Load Sample</strong> to enqueue a screening job.
+        {result && result.minutes.length > 0 && (
+          <section className={busy ? "night waiting" : "night"} aria-label="The night, minute by minute">
+            <div className="readout-row">
+              <p className="readout">
+                {selected === null
+                  ? "Point at any minute to read it."
+                  : describeMinute(result.minutes[selected], result.locked_threshold)}
+              </p>
+              <ul className="key">
+                <li style={{ "--swatch": "var(--flag)" } as React.CSSProperties}>Flagged</li>
+                <li style={{ "--swatch": "var(--below)" } as React.CSSProperties}>Below the cutoff</li>
+                <li style={{ "--swatch": "var(--gap)" } as React.CSSProperties}>Not scored</li>
+                <li className="cutoff">Cutoff, {Math.round(result.locked_threshold * 100)}%</li>
+              </ul>
+            </div>
+            <NightStrips
+              key={`${shown?.source}-${result.job_id}`}
+              minutes={result.minutes}
+              threshold={result.locked_threshold}
+              selected={selected}
+              onSelect={setSelected}
+            />
           </section>
         )}
 
-        <footer className="mt-8 border-t border-slate-100 pt-4 text-center text-xs text-slate-400">
-          Research project on PhysioNet Apnea-ECG (35 labeled recordings). Reports apnea minutes per scorable hour — not AHI. Not for clinical use.
-        </footer>
-      </div>
+        <div className="below">
+          <section>
+            <h2>Longest flagged stretches</h2>
+            {stretches.length === 0 ? (
+              <p>No minutes were flagged.</p>
+            ) : (
+              <ol className="stretches">
+                {stretches.map(({ start, length }) => (
+                  <li key={start}>
+                    <button type="button" className="plain" onClick={() => setSelected(start)}>
+                      <span>
+                        {clock(start)} to {clock(start + length)}
+                      </span>
+                      <span>{length} min</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {shown && (
+              <p className="save">
+                <button type="button" className="plain" onClick={() => saveResult(shown)}>
+                  Save the full result (JSON)
+                </button>
+              </p>
+            )}
+          </section>
+          <section>
+            <h2>How far to trust it</h2>
+            <p>
+              The model never sees the ECG itself, only the time between heartbeats and how beat height rises and falls with
+              breathing. In our study of 35 recordings, given one apnea minute and one normal minute from the same
+              night, it ranked them correctly about 88% of the time.
+            </p>
+            <p>
+              So single minutes are often wrong, and the overall pattern is more useful than any one of them. Apnea minutes per
+              hour are also not the AHI score a sleep clinic reports.
+            </p>
+          </section>
+        </div>
+      </main>
+
+      <footer className="note">
+        The example recordings, x01 and b03, come from the{" "}
+        <a href="https://physionet.org/content/apnea-ecg/1.0.0/">PhysioNet Apnea-ECG Database</a> and are shared under the{" "}
+        <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License</a>. The model was not
+        trained on x01. It was trained on b03, which is here only to show the warning.
+      </footer>
     </div>
   );
 }

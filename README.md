@@ -130,6 +130,12 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 
 ## Demo App
 
+**Try it: [meghnarav.github.io/nightwatch-ecg](https://meghnarav.github.io/nightwatch-ecg/).** It opens on a finished example night and can score one live. The model runs inside your browser, so an ECG you open never leaves your device. The first run downloads about 30 MB.
+
+The public site and the Docker version share the same dashboard and the same scoring code (`backend/src/screening.py`). The browser uses a NumPy copy of M1 instead of PyTorch; on all 70 recordings (34,395 minutes) it flags exactly the same minutes. Pushing to `main` republishes the site once every test passes. To build it yourself: `cd frontend && npm ci && npm run build:browser-demo` writes it to `frontend/out`.
+
+### Run it with Docker
+
 A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them with M1, and a Next.js dashboard shows the result. The trained model is in this repository (`models/m1/`), so all you need is Docker and Node:
 
 ```sh
@@ -230,7 +236,7 @@ The record-ID probe is separate: `python -m backend.src.record_id_probe_v4`.
 | `backend/src/*_v4.py`, `results/dl_cv_v4/` | v4 RR/EDR models, evaluation and results |
 | `backend/src/run_dl_cv.py`, `models_dl.py`, `splits_dl.py`, `metrics.py`, `results/dl_cv_v3/` | v3 benchmark, including the M0 baseline and the shared folds |
 | `backend/src/run_milestone1.py`, `run_experiments.py`, `run_cv.py`, `train_*.py`, `results/experiments_clean/` | Earlier logistic-regression, federated and differential-privacy experiments |
-| `backend/api/`, `backend/worker/`, `frontend/`, `docker-compose.yml` | Demo app: FastAPI service, job worker and Next.js dashboard |
+| `backend/api/`, `backend/worker/`, `frontend/`, `docker-compose.yml` | Demo app: FastAPI service, job worker and Next.js dashboard (look and wording: `frontend/design.md`) |
 
 ## Limitations
 

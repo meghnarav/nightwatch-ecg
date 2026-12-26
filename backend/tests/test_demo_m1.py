@@ -1,14 +1,20 @@
 """The demo must score uploads exactly as the study does, and warn when beats are unreliable."""
 
+import io
 import json
+import subprocess
+import sys
 import uuid
+from pathlib import Path
 
 import api.db as api_db
 import numpy as np
 import pytest
 import src.demo_m1 as demo
+import src.screening as screening
 import torch
-from src.run_dl_cv_v4 import minute_windows, predict_logits
+from src.run_dl_cv_v4 import predict_logits
+from src.screening import minute_windows
 from worker.worker import process_next_job
 
 
@@ -36,25 +42,25 @@ def test_ensemble_averages_logits_then_applies_platt(model):
 
 def test_clean_night_is_reliable_and_gaps_are_not_scored(model):
     ecg = _ecg(70)
-    clean = demo.score_recording(model, ecg, 100)
+    clean = screening.score_recording(model, ecg, 100)
     assert clean["signal_quality"]["reliable"] and clean["beats_ok"].all() and len(clean["probs"]) == 70
     ecg[20 * 6000 : 50 * 6000] = np.random.default_rng(2).normal(0, 0.001, 30 * 6000)  # electrode off
-    gap = demo.score_recording(model, ecg, 100)
+    gap = screening.score_recording(model, ecg, 100)
     assert not gap["beats_ok"][22:48].any() and gap["beats_ok"][:18].all()
     assert any("of minutes" in w for w in gap["signal_quality"]["warnings"])
 
 
 def test_warning_catches_every_study_recording_with_poor_beats():
     rows = json.loads(open("results/dl_cv_v4/rr_edr_qc.json").read())["records"]
-    warned = {r["record"] for r in rows if not demo.assess_recording(r["detector_agreement"], 1.0, 480)["reliable"]}
+    warned = {r["record"] for r in rows if not screening.assess_recording(r["detector_agreement"], 1.0, 480)["reliable"]}
     poor = {r["record"] for r in rows if r["status"] == "poor_beat_detection"}
     assert len(poor) == 6 and poor <= warned and len(warned) == 11
 
 
 def test_short_or_flat_recordings_do_not_crash(model):
-    short = demo.score_recording(model, _ecg(2), 100)
+    short = screening.score_recording(model, _ecg(2), 100)
     assert len(short["probs"]) == 2 and "2 min" in short["signal_quality"]["warnings"][-1]
-    flat = demo.score_recording(model, np.zeros(12000), 100)
+    flat = screening.score_recording(model, np.zeros(12000), 100)
     assert not flat["beats_ok"].any() and np.isfinite(flat["probs"]).all()
 
 
@@ -78,3 +84,50 @@ def test_worker_scores_with_m1_and_reports_signal_quality(model, signal, scorabl
         result = json.loads(job.result_json)
     assert result["scorable_minutes"] == scorable
     assert result["signal_quality"]["reliable"] is False  # both are far too short
+
+
+ROOT = Path(__file__).parents[2]
+
+
+def test_numpy_model_matches_the_committed_pytorch_model():
+    reference = demo.M1Ensemble().eval()
+    reference.load_state_dict(torch.load(ROOT / "models/m1/best_model.pt", weights_only=True))
+    signals, _, _ = screening.extract_signals(_ecg(30), 100)
+    noise = np.random.default_rng(3).normal(size=(3, 3600)).astype(np.float32)
+    for x in (signals, noise):
+        x = minute_windows(x, 30)
+        ours = screening.M1Numpy.load(ROOT / "models/m1/best_model.npz").predict_proba(x)
+        assert ours == pytest.approx(reference.predict_proba(x), abs=2e-6)
+
+
+def test_browser_code_needs_only_numpy_and_scipy():
+    """Run it the way the browser does: copied files, and none of the heavy packages."""
+    code = """
+import sys
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name in ("torch", "sklearn", "wfdb", "pandas", "sqlalchemy", "fastapi"): raise ImportError(name)
+sys.meta_path.insert(0, Block())
+sys.path.insert(0, "backend/src")
+import json, pathlib
+from screening import screen_in_browser
+raw = pathlib.Path("frontend/public/examples/b03.npz").read_bytes()
+r = json.loads(screen_in_browser("models/m1", "b03.npz", raw, 100))["result"]
+assert r["total_minutes"] == 440 and r["scorable_minutes"] == 119 and not r["signal_quality"]["reliable"], r
+"""
+    subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
+
+
+def test_browser_reports_bad_files_instead_of_crashing():
+    buf = io.BytesIO()
+    np.save(buf, np.zeros(100))
+    for name, raw, fs in [("x.npy", b"junk", 100), ("x.txt", b"1", 100), ("x.npy", buf.getvalue(), 100), ("x.npy", buf.getvalue(), 250)]:
+        assert json.loads(screening.screen_in_browser(".", name, raw, fs))["error"]
+
+
+def test_example_shown_on_page_load_is_the_models_real_output():
+    raw = (ROOT / "frontend/public/examples/x01.npz").read_bytes()
+    fresh = json.loads(screening.screen_in_browser(ROOT / "models/m1", "x01.npz", raw, 100))["result"]
+    saved = json.loads((ROOT / "frontend/public/examples/x01.json").read_text())
+    assert fresh["scorable_minutes"] == saved["scorable_minutes"] and fresh["flagged_minutes"] == saved["flagged_minutes"]
+    assert [m["apnea_prob"] for m in fresh["minutes"]] == pytest.approx([m["apnea_prob"] for m in saved["minutes"]], abs=2e-4)

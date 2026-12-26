@@ -1,4 +1,4 @@
-"""The study's M1 model packaged for the demo app: train it, save it, score an upload.
+"""Train and save the study's M1 model for the demo app (screening.py scores uploads).
 
     python -m backend.src.demo_m1      # retrain models/m1 (a few minutes on 4 cores)
 
@@ -23,25 +23,14 @@ from sklearn.model_selection import StratifiedGroupKFold
 
 try:
     from .evaluate import tune_threshold
-    from .extract_rr_edr_v4 import extract_signals
     from .run_dl_cv_v4 import (
-        SeqCNN, build_dataset_index, minute_windows, predict_logits, stack_records, train_one_model, within_record_auc_mean,
+        SeqCNN, build_dataset_index, predict_logits, stack_records, train_one_model, within_record_auc_mean,
     )
 except ImportError:
     from evaluate import tune_threshold
-    from extract_rr_edr_v4 import extract_signals
     from run_dl_cv_v4 import (
-        SeqCNN, build_dataset_index, minute_windows, predict_logits, stack_records, train_one_model, within_record_auc_mean,
+        SeqCNN, build_dataset_index, predict_logits, stack_records, train_one_model, within_record_auc_mean,
     )
-
-# Two independent beat detectors disagree when beats are missed or invented. This
-# limit was chosen on the study's 35 recordings: it catches all 6 with poor beat
-# detection, and also 5 of the 29 others.
-MIN_DETECTOR_AGREEMENT = 0.95
-MIN_USABLE_MINUTES = 0.80
-MIN_RECORDING_MINUTES = 60
-MIN_MINUTE_BEAT_COVERAGE = 0.5
-
 
 class M1Ensemble(torch.nn.Module):
     """The averaged logits of several M1 networks, Platt-scaled to a probability."""
@@ -58,39 +47,9 @@ class M1Ensemble(torch.nn.Module):
         return 1.0 / (1.0 + np.exp(-(slope * logits.astype(np.float64) + intercept)))
 
 
-def score_recording(model: M1Ensemble, ecg: np.ndarray, fs: float) -> dict:
-    """Per-minute apnea probabilities, which minutes had usable beats, and warnings."""
-    signals, qc, _ = extract_signals(ecg, fs)
-    n_min = min(int(len(ecg) // (60 * fs)), signals.shape[1] // 120)
-    beat_coverage = signals[2, : n_min * 120].reshape(n_min, 120).mean(axis=1)
-    beats_ok = beat_coverage >= MIN_MINUTE_BEAT_COVERAGE
-    return {
-        "probs": model.predict_proba(minute_windows(signals, n_min)),
-        "beats_ok": beats_ok,
-        "signal_quality": assess_recording(qc["detector_agreement"], float(beats_ok.mean()), n_min),
-    }
-
-
-def assess_recording(agreement: float, usable_fraction: float, n_minutes: int) -> dict:
-    """Plain-language reasons not to trust the result for a whole recording."""
-    warnings = []
-    if agreement < MIN_DETECTOR_AGREEMENT:
-        warnings.append(
-            f"Two heartbeat detectors agree on only {agreement:.0%} of beats, so heartbeats may be missed or invented."
-        )
-    if usable_fraction < MIN_USABLE_MINUTES:
-        warnings.append(f"Heartbeats could be followed in only {usable_fraction:.0%} of minutes.")
-    if n_minutes < MIN_RECORDING_MINUTES:
-        warnings.append(
-            f"The recording is only {n_minutes} min long. The model compares each minute with the whole night, "
-            "so short recordings are unreliable."
-        )
-    return {
-        "reliable": not warnings,
-        "warnings": warnings,
-        "detector_agreement": round(agreement, 4),
-        "minutes_with_beats_pct": round(100 * usable_fraction, 2),
-    }
+def save_numpy_weights(model: M1Ensemble, path: Path) -> None:
+    """The same weights for screening.M1Numpy, which the browser demo uses."""
+    np.savez_compressed(path, **{k: v.numpy() for k, v in model.state_dict().items()})
 
 
 # --- training ----------------------------------------------------------------
@@ -150,6 +109,7 @@ def train(out: Path, epochs: int = 20, seed: int = 42) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), out / "best_model.tmp")
     os.replace(out / "best_model.tmp", out / "best_model.pt")
+    save_numpy_weights(model, out / "best_model.npz")
     (out / "best_model_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     return meta
 
