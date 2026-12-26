@@ -1,0 +1,55 @@
+{
+  "fold": 6,
+  "model": "m2",
+  "seed": 42,
+  "label_permutation": false,
+  "params": 7741,
+  "inner_best_epochs": [
+    16,
+    8,
+    9,
+    3
+  ],
+  "median_inner_best_epoch": 8,
+  "within_record_auc": 0.832619,
+  "pooled_roc_auc": 0.811949,
+  "pooled_pr_auc": 0.833502,
+  "record_rates": {
+    "a02": {
+      "true_min_per_hr": 47.7273,
+      "pred_min_per_hr": 26.1719
+    },
+    "a04": {
+      "true_min_per_hr": 55.2439,
+      "pred_min_per_hr": 39.2518
+    },
+    "a12": {
+      "true_min_per_hr": 55.5286,
+      "pred_min_per_hr": 18.9691
+    },
+    "c02": {
+      "true_min_per_hr": 0.1198,
+      "pred_min_per_hr": 15.2481
+    },
+    "c07": {
+      "true_min_per_hr": 0.5607,
+      "pred_min_per_hr": 20.5447
+    },
+    "c09": {
+      "true_min_per_hr": 0.257,
+      "pred_min_per_hr": 17.0705
+    }
+  },
+  "elapsed_sec": 665.27,
+  "run_config": {
+    "epochs": 20,
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "batch_size": 64,
+    "context_minutes": 2,
+    "min_apnea_minutes": 30,
+    "label_permutation": false
+  },
+  "git_sha": "f230f81",
+  "feature_set": "v3_rr_edr"
+}

@@ -180,6 +180,17 @@ def window_summary(rr: np.ndarray, edr: np.ndarray, fs: float = 2.0) -> np.ndarr
     return np.array([*feats, vlf / total, lf / total, hf / total, np.log1p(vlf)])
 
 
+def rr_variability_control(records: list[str], n_minutes: dict[str, int], rr_edr_dir: Path) -> dict[str, np.ndarray]:
+    """No training at all: score each minute by the SD of its own 2 Hz RR signal."""
+    out = {}
+    for r in records:
+        rr = np.load(rr_edr_dir / f"{r}.npy")[0].astype(float)
+        n = min(n_minutes[r], len(rr) // 120)
+        score = rr[: n * 120].reshape(n, 120).std(axis=1)
+        out[r] = np.pad(score, (0, n_minutes[r] - n), mode="edge")
+    return out
+
+
 def linear_controls(patients: dict[str, tuple], folds: list[dict], rr_edr_dir: Path) -> dict[str, dict]:
     """Logistic regressions trained on the same outer records (train + val) as M1/M2."""
     v4 = {}
@@ -348,7 +359,7 @@ def evaluate_rates(loaded: dict, m0: dict, folds: list[dict], group_map: dict, n
             if (sel := np.array([r[0] == c for r in recs])).any()
         },
         "per_record": {
-            r: {"true": round(a, 2), "pred": round(b, 2), "constant": round(const_mean[r], 2)}
+            r: {"true": round(a, 2), "pred": round(float(b), 2), "constant": round(const_mean[r], 2)}
             for r, a, b in zip(recs, t, pred)
         },
     }
@@ -363,7 +374,11 @@ def evaluate_controls(
     loaded: dict, controls: dict, ablation_root: Path, m0: dict, folds: list[dict], group_map: dict,
     n_boot: int, seed: int,
 ) -> dict[str, Any]:
-    """Exploratory: linear controls, plus any seed-42 M1 runs under ablation_root/<name>/."""
+    """Exploratory: linear controls, M1 vs. M2, and any M1 runs under ablation_root/<name>/.
+
+    Ablations use seed 42; the label-permutation control uses all three seeds, because
+    test recordings in a fold share one model and a single seed is a very noisy null.
+    """
     models = {
         m: group_means(seed_mean_aucs(ld["runs"], m0, True), group_map)
         for m, ld in loaded.items() if ld["runs"] and not ld["missing"]
@@ -379,16 +394,24 @@ def evaluate_controls(
         }
     if "m1" not in models:
         return out
-    full = group_means(record_aucs(loaded["m1"]["runs"][42], m0, True), group_map)
+    if "m2" in models:
+        out["m1_vs_m2"] = compare_groups(models["m1"], models["m2"], n_boot, seed)
     for d in sorted(p for p in ablation_root.glob("*") if p.is_dir()):
         permuted = (d / "m1_perm").is_dir()
-        ld = load_model_runs(d / ("m1_perm" if permuted else "m1"), folds, m0, seeds=(42,), permuted=permuted)
+        seeds = SEEDS if permuted else (42,)
+        ld = load_model_runs(d / ("m1_perm" if permuted else "m1"), folds, m0, seeds=seeds, permuted=permuted)
         if ld["missing"]:
             out["ablations"][d.name] = {"status": f"partial: missing {len(ld['missing'])} folds"}
             continue
-        g = group_means(record_aucs(ld["runs"][42], m0, True), group_map)
+        g = group_means(seed_mean_aucs(ld["runs"], m0, True), group_map)
+        full = group_means(seed_mean_aucs({s: loaded["m1"]["runs"][s] for s in seeds}, m0, True), group_map)
         out["ablations"][d.name] = {
-            "mean_auc": float(np.mean(list(g.values()))), "vs_full_m1": compare_groups(g, full, n_boot, seed)
+            "mean_auc": float(np.mean(list(g.values()))),
+            "per_seed_mean_auc": {
+                str(s): float(np.mean(list(group_means(record_aucs(ld["runs"][s], m0, True), group_map).values())))
+                for s in seeds
+            },
+            "vs_full_m1": compare_groups(g, full, n_boot, seed),
         }
     return out
 
@@ -466,10 +489,11 @@ def _render_controls(c: dict) -> list[str]:
         "",
         "### Exploratory Controls (not part of the preregistered tests)",
         "",
-        "| Linear control (trained on the same records as M1/M2) | Mean AUC | M1 − control | M2 − control |",
+        "| Simple control (same test records as M1/M2) | Mean AUC | M1 − control | M2 − control |",
         "| --- | :---: | :---: | :---: |",
     ]
-    names = {"linear_v3_features": "Logistic regression, v3 features", "linear_v4_features": "Logistic regression, 2 Hz RR/EDR summaries"}
+    names = {"linear_v3_features": "Logistic regression, v3 features", "linear_v4_features": "Logistic regression, 2 Hz RR/EDR summaries",
+             "rr_sd_1min_untrained": "RR variability in that minute alone (one number, no training)"}
     for key, label in names.items():
         r = c["linear"][key]
         cells = [
@@ -477,12 +501,17 @@ def _render_controls(c: dict) -> list[str]:
             for m in ("m1", "m2")
         ]
         lines.append(f"| {label} | {r['mean_auc']:.4f} | {cells[0]} | {cells[1]} |")
+    if t := c.get("m1_vs_m2"):
+        lines += ["", f"M1 minus M2, paired by subject group: {t['mean_delta']:+.4f} {_ci(t['ci95_bootstrap'], 4)}."]
     done = {k: v for k, v in c["ablations"].items() if "mean_auc" in v}
     if done:
-        lines += ["", "| M1 ablation (seed 42) | Mean AUC | Change vs. full M1 | 95% CI |", "| --- | :---: | :---: | :---: |"]
+        lines += ["", "| M1 ablation (seed 42; `label_permutation` averages seeds 42–44) | Mean AUC | Change vs. full M1 | 95% CI |", "| --- | :---: | :---: | :---: |"]
         for k, v in done.items():
             t = v["vs_full_m1"]
             lines.append(f"| `{k}` | {v['mean_auc']:.4f} | {t['mean_delta']:+.4f} | {_ci(t['ci95_bootstrap'], 4)} |")
+    if perm := done.get("label_permutation"):
+        seeds = ", ".join(f"{v:.3f} (seed {s})" for s, v in perm["per_seed_mean_auc"].items())
+        lines += ["", f"Label-permutation control by seed, 0.5 expected: {seeds}."]
     return lines
 
 
@@ -499,6 +528,8 @@ def update_readme(path: Path, section: str) -> None:
 
 
 def _round(obj: Any) -> Any:
+    if isinstance(obj, np.generic):
+        obj = obj.item()
     if isinstance(obj, dict):
         return {k: _round(v) for k, v in obj.items()}
     if isinstance(obj, list):
@@ -559,7 +590,10 @@ def main() -> None:
             h3[m] |= evaluate_rates(ld, m0, folds, group_map, args.n_boot, args.boot_seed)
 
     controls = evaluate_controls(
-        loaded, linear_controls(patients, folds, args.rr_edr_dir), args.v4_dir / "ablations",
+        loaded,
+        linear_controls(patients, folds, args.rr_edr_dir)
+        | {"rr_sd_1min_untrained": rr_variability_control(sorted(m0), {r: len(m0[r]["y"]) for r in m0}, args.rr_edr_dir)},
+        args.v4_dir / "ablations",
         m0, folds, group_map, args.n_boot, args.boot_seed,
     )
 
