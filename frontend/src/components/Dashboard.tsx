@@ -47,38 +47,69 @@ function saveResult({ result }: Shown) {
   URL.revokeObjectURL(url);
 }
 
-function Answer({ source, result }: Shown) {
+function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  return h > 0 ? `${h} h ${minutes % 60} min` : `${minutes} min`;
+}
+
+function Report({ source, result }: Shown) {
   const { flagged_minutes: flagged, scorable_minutes: scored, unscorable_minutes: skipped } = result;
-  const unsure = result.signal_quality?.reliable === false;
+  const quality = result.signal_quality;
+  const longest = flaggedStretches(result.minutes)[0];
   return (
-    <div className={unsure ? "unsure" : undefined}>
-      {unsure && (
-        <section className="caution" role="alert">
-          <h2>Don&rsquo;t trust this result. The signal looks unreliable.</h2>
+    <section aria-label="Report">
+      <div className="report-head">
+        <h2>Overnight apnea screening</h2>
+        <p>{source}</p>
+      </div>
+      {quality?.reliable === false && (
+        <div className="caution" role="alert">
+          <h3>Unreliable signal. Do not rely on this result.</h3>
           <ul>
-            {result.signal_quality?.warnings.map((w) => (
+            {quality.warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
-        </section>
+        </div>
       )}
-      <p className="source">{source}</p>
-      {scored === 0 ? (
-        <h2 className="answer">No minute of this recording could be scored</h2>
-      ) : (
-        <h2 className="answer">
-          <strong>
-            {flagged} of {scored}
-          </strong>{" "}
-          scored minutes look like apnea
-        </h2>
-      )}
-      <p className="lede">
-        {result.apnea_minutes_per_hour !== null &&
-          `That is about ${Math.round(result.apnea_minutes_per_hour)} minutes in every scored hour. `}
-        {skipped > 0 && `Another ${skipped} ${skipped === 1 ? "minute was" : "minutes were"} too noisy to score.`}
+      <p className="finding">
+        {scored === 0
+          ? "No minute of this recording could be scored."
+          : `${flagged} of ${scored} scored minutes (${Math.round((flagged / scored) * 100)}%) look like apnea.`}
       </p>
-    </div>
+      <div className="facts">
+        <dl>
+          <div>
+            <dt>Flagged minutes per scored hour</dt>
+            <dd>{result.apnea_minutes_per_hour === null ? "Not available" : Math.round(result.apnea_minutes_per_hour)}</dd>
+          </div>
+          <div>
+            <dt>Longest flagged stretch</dt>
+            <dd>{longest ? `${longest.length} min, from ${clock(longest.start)}` : "None"}</dd>
+          </div>
+          <div>
+            <dt>Minutes not scored</dt>
+            <dd>{skipped}</dd>
+          </div>
+        </dl>
+        <dl>
+          <div>
+            <dt>Recording length</dt>
+            <dd>{duration(result.total_minutes)}</dd>
+          </div>
+          <div>
+            <dt>Signal quality</dt>
+            <dd>{!quality ? "Not checked" : quality.reliable ? "No problems found" : "Unreliable"}</dd>
+          </div>
+          <div>
+            <dt>Model and cutoff</dt>
+            <dd>
+              {result.model_version}, {Math.round(result.locked_threshold * 100)}%
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
   );
 }
 
@@ -96,7 +127,7 @@ export function Dashboard() {
     fetch(`${BASE_PATH}/examples/x01.json`)
       .then((res) => (res.ok ? (res.json() as Promise<ScreeningResult>) : Promise.reject()))
       .then((result) => {
-        if (active) setShown((now) => now ?? { source: "Example night, scored in advance", result: { ...result, job_id: "x01" } });
+        if (active) setShown((now) => now ?? { source: "Example recording x01, scored in advance", result: { ...result, job_id: "x01" } });
       })
       .catch(() => undefined);
     return () => {
@@ -143,17 +174,17 @@ export function Dashboard() {
   const stretches = useMemo(() => (result ? flaggedStretches(result.minutes).slice(0, 5) : []), [result]);
 
   return (
-    <div className="page">
+    <>
       <header className="masthead">
-        <h1>Nightwatch</h1>
-        <p>Finds the minutes of an overnight ECG that look like sleep apnea. Research prototype, not for clinical use.</p>
-        <a href={REPO}>Code and study results</a>
+        <div className="wrap">
+          <h1>Nightwatch ECG</h1>
+          <p>Research prototype. Not for clinical use.</p>
+          <a href={REPO}>Code and study results</a>
+        </div>
       </header>
 
-      <main>
-        <div className="top">
-          {shown ? <Answer {...shown} /> : <p className="source">Loading an example night…</p>}
-
+      <main className="wrap">
+        <section className="toolbar" aria-label="Choose a recording">
           <div className="controls">
             {BROWSER_DEMO ? (
               <>
@@ -161,61 +192,63 @@ export function Dashboard() {
                   type="button"
                   className="main"
                   disabled={busy}
-                  onClick={() => score("Example night, just scored on your device", 100, () => fetchExample("x01"))}
+                  onClick={() => score("Example recording x01, scored on this device", 100, () => fetchExample("x01"))}
                 >
-                  Score the example night live
+                  Score example night
                 </button>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => score("Example with a bad signal", 100, () => fetchExample("b03"))}
+                  onClick={() => score("Example recording b03, scored on this device", 100, () => fetchExample("b03"))}
                 >
-                  Try a recording with a bad signal
+                  Score poor-signal example
                 </button>
               </>
             ) : (
               <button type="button" className="main" disabled={busy} onClick={() => score("Synthetic 5-minute sample", 100, loadSyntheticSample)}>
-                Score a 5-minute sample
+                Score 5-minute sample
               </button>
             )}
             <div className="own">
-              <div className="own-row">
-                <label className={busy ? "file off" : "file"}>
-                  Open your own ECG
-                  <input
-                    type="file"
-                    accept=".csv,.npy"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) score(file.name, Number(sampleRate), async () => file);
-                    }}
-                  />
-                </label>
-                <label>
-                  recorded at
-                  <input type="number" min={1} value={sampleRate} onChange={(e) => setSampleRate(e.target.value)} />
-                  Hz
-                </label>
-              </div>
-              <p className="note">
-                One lead, 100 samples a second, as .csv or .npy.
-                {BROWSER_DEMO && " It is scored on this device and never uploaded."}
-              </p>
+              <label className={busy ? "file off" : "file"}>
+                Open ECG file
+                <input
+                  type="file"
+                  accept=".csv,.npy"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) score(file.name, Number(sampleRate), async () => file);
+                  }}
+                />
+              </label>
+              <label>
+                Sample rate
+                <input type="number" min={1} value={sampleRate} onChange={(e) => setSampleRate(e.target.value)} />
+                Hz
+              </label>
             </div>
-            <p className={error ? "status bad" : "status"} role="status">
-              {error || status}
-            </p>
           </div>
-        </div>
+          <p className={error ? "status bad" : "status"} role="status">
+            {error || status || (
+              <>
+                Files: one lead, 100 Hz, .csv or .npy.
+                {BROWSER_DEMO && " Scored on this device and never uploaded."}
+              </>
+            )}
+          </p>
+        </section>
+
+        {shown ? <Report {...shown} /> : <p className="loading">Loading the example recording…</p>}
 
         {result && result.minutes.length > 0 && (
-          <section className={busy ? "night waiting" : "night"} aria-label="The night, minute by minute">
+          <section className={busy ? "night waiting" : "night"} aria-label="Minute by minute">
+            <h2>Minute by minute</h2>
             <div className="readout-row">
               <p className="readout">
                 {selected === null
-                  ? "Point at any minute to read it."
+                  ? "Select a minute to read its score."
                   : describeMinute(result.minutes[selected], result.locked_threshold)}
               </p>
               <ul className="key">
@@ -263,26 +296,26 @@ export function Dashboard() {
             )}
           </section>
           <section>
-            <h2>How far to trust it</h2>
+            <h2>Interpretation and limits</h2>
             <p>
-              The model never sees the ECG itself, only the time between heartbeats and how beat height rises and falls with
-              breathing. In our study of 35 recordings, given one apnea minute and one normal minute from the same
-              night, it ranked them correctly about 88% of the time.
+              The model works from the time between heartbeats and from how beat height changes with breathing. In our study
+              of 35 recordings, given one apnea minute and one normal minute from the same night, it ranked them correctly
+              about 88% of the time.
             </p>
             <p>
-              So single minutes are often wrong, and the overall pattern is more useful than any one of them. Apnea minutes per
-              hour are also not the AHI score a sleep clinic reports.
+              Single minutes are often wrong, so read the overall pattern. Flagged minutes per hour are not the AHI that a
+              sleep clinic reports.
             </p>
           </section>
         </div>
       </main>
 
-      <footer className="note">
+      <footer className="wrap">
         The example recordings, x01 and b03, come from the{" "}
         <a href="https://physionet.org/content/apnea-ecg/1.0.0/">PhysioNet Apnea-ECG Database</a> and are shared under the{" "}
         <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License</a>. The model was not
         trained on x01. It was trained on b03, which is here only to show the warning.
       </footer>
-    </div>
+    </>
   );
 }
