@@ -133,12 +133,12 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them, and a Next.js dashboard shows the result. It runs the earlier `bilstm` model, not the v4 models. It needs the processed data and Docker:
 
 ```sh
-python -m backend.src.run_cv          # trains the demo model and writes models/best_model.pt
+python -m backend.src.run_cv --output-dir runs/cv_6fold  # trains the demo model and writes models/best_model.pt
 docker compose up --build             # API on :8000, plus the worker and database
 cd frontend && npm ci && npm run dev  # dashboard on :3000
 ```
 
-To call the API from another origin, set `ALLOWED_ORIGINS` (comma-separated) or `ALLOWED_ORIGIN_REGEX`. Raw ECG uploads are deleted once a job completes or fails.
+If the dashboard runs anywhere other than `localhost:3000`, give its address to the API, for example `ALLOWED_ORIGINS=https://your-dashboard.example docker compose up`, or the API will reject it. Raw ECG uploads are deleted once a job completes or fails.
 
 ## Dataset Download
 

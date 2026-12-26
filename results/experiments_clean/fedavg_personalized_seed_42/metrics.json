@@ -6,7 +6,8 @@
   "secure_mode": false,
   "best_round": 3,
   "selection_metric": "mean_within_recording_roc_auc_min30_apnea",
-  "val_selection_score": 0.5321,
+  "val_selection_score": 0.5208,
+  "val_selection_score_note": "Corrected from 0.5321, which scored the averaged global model. Recomputed from the saved per-clinic models in model.pt, which reproduce every test result in this file.",
   "validation_operating_point": {
     "threshold": 0.7190101146697998,
     "sensitivity": 0.6051282051282051,
