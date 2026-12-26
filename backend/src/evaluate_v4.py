@@ -20,7 +20,10 @@ from unittest.mock import patch
 
 import numpy as np
 from scipy import stats
+from scipy.signal import welch
 from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from . import models_dl
 from .metrics import evaluate_predictions, within_record_auc
@@ -43,6 +46,7 @@ ANALYSIS_NOTES = [
     "Rules are checked in the preregistered order Win, Tie, Loss; they use the CI, so Holm p-values are reported alongside.",
     "H3 has no preregistered decision rule or named model: each model is reported, and 'beats' means the 95% CI of the MAE reduction excludes 0.",
     "The H3 constant is the mean rate of the outer training records (train + val), the same data v4 models see.",
+    "Linear controls and all control/ablation comparisons are exploratory and outside the Holm family; ablations use seed 42 only.",
     "Intervals treat groups as independent and ignore overlap between the folds' training sets, so they are somewhat too narrow.",
 ]
 
@@ -113,17 +117,21 @@ def _m0_features(path: str) -> np.ndarray:
     return np.stack([models_dl.extract_rr_edr_features(w, 100) for w in np.load(path)])
 
 
-def build_m0(
-    processed: Path, folds: list[dict], group_map: dict[str, str], v3_summary: Path, workers: int
-) -> dict[str, dict[str, np.ndarray]]:
-    """Refit frozen v3 rr_baseline per fold and return per-record test predictions."""
+def load_v3_patients(processed: Path, group_map: dict[str, str], workers: int) -> dict[str, tuple]:
+    """Per record: v3 per-minute features, labels and quality flags."""
     recs = sorted(group_map)
     with ProcessPoolExecutor(workers) as ex:
         feats = dict(zip(recs, ex.map(_m0_features, [str(processed / f"{r}_X.npy") for r in recs])))
-    patients = {
+    return {
         r: (feats[r], np.load(processed / f"{r}_y.npy"), np.load(processed / f"{r}_q.npy").astype(bool))
         for r in recs
     }
+
+
+def build_m0(
+    patients: dict[str, tuple], folds: list[dict], group_map: dict[str, str], v3_summary: Path
+) -> dict[str, dict[str, np.ndarray]]:
+    """Refit frozen v3 rr_baseline per fold and return per-record test predictions."""
     out: dict[str, dict[str, np.ndarray]] = {}
     fold_auc, fold_mae = [], []
     for f in folds:
@@ -154,11 +162,49 @@ def build_m0(
     return out
 
 
-def load_model_runs(model_dir: Path, folds: list[dict], m0: dict) -> dict[str, Any]:
+def window_summary(rr: np.ndarray, edr: np.ndarray, fs: float = 2.0) -> np.ndarray:
+    """20 hand-made features of one 5-minute RR/EDR window (no quality mask)."""
+    mid = slice(len(rr) // 2 - int(30 * fs), len(rr) // 2 + int(30 * fs))
+    feats: list[float] = []
+    for x in (rr, edr, rr[mid], edr[mid]):
+        q25, q50, q75 = np.percentile(x, [25, 50, 75])
+        feats += [x.mean(), x.std(), q50, q75 - q25]
+    freqs, psd = welch(rr, fs=fs, nperseg=min(len(rr), 256))
+    vlf, lf, hf = (
+        np.trapezoid(psd[m], freqs[m])
+        for m in (
+            (freqs >= 0.01) & (freqs <= 0.04), (freqs > 0.04) & (freqs <= 0.15), (freqs > 0.15) & (freqs <= 0.4)
+        )
+    )
+    total = vlf + lf + hf + 1e-8
+    return np.array([*feats, vlf / total, lf / total, hf / total, np.log1p(vlf)])
+
+
+def linear_controls(patients: dict[str, tuple], folds: list[dict], rr_edr_dir: Path) -> dict[str, dict]:
+    """Logistic regressions trained on the same outer records (train + val) as M1/M2."""
+    v4 = {}
+    for r, (_, y, _) in patients.items():
+        x = np.pad(np.load(rr_edr_dir / f"{r}.npy")[:2], ((0, 0), (240, 240)), mode="edge")
+        v4[r] = np.stack([window_summary(*x[:, m * 120 : m * 120 + 600]) for m in range(len(y))])
+    v3 = {r: models_dl._stack_feature_context(p[0], 5) for r, p in patients.items()}
+    out: dict[str, dict] = {}
+    for name, feats in (("linear_v3_features", v3), ("linear_v4_features", v4)):
+        out[name] = {}
+        for f in folds:
+            train = f["train_records"] + f["val_records"]
+            clf = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=2000))
+            clf.fit(np.concatenate([feats[r] for r in train]), np.concatenate([patients[r][1] for r in train]))
+            out[name] |= {r: clf.predict_proba(feats[r])[:, 1] for r in f["test_records"]}
+    return out
+
+
+def load_model_runs(
+    model_dir: Path, folds: list[dict], m0: dict, seeds: tuple[int, ...] = SEEDS, permuted: bool = False
+) -> dict[str, Any]:
     """Load sidecars into runs[seed][record]; check records, labels and JSON agreement."""
     runs: dict[int, dict[str, np.ndarray]] = {}
     missing, mismatched, feature_sets, configs = [], [], set(), set()
-    for seed in SEEDS:
+    for seed in seeds:
         for k, f in enumerate(folds, start=1):
             stem = f"fold_{k}_seed_{seed}"
             path = model_dir / f"{stem}_preds.npz"
@@ -182,8 +228,8 @@ def load_model_runs(model_dir: Path, folds: list[dict], m0: dict) -> dict[str, A
                     mismatched.append(stem)
     if len(configs) > 1:
         raise ValueError(f"{model_dir}: runs mix different configs: {sorted(configs)}")
-    if configs and json.loads(next(iter(configs)))["label_permutation"]:
-        raise ValueError(f"{model_dir}: these are label-permutation control runs")
+    if configs and json.loads(next(iter(configs)))["label_permutation"] != permuted:
+        raise ValueError(f"{model_dir}: expected label_permutation={permuted}")
     return {
         "runs": runs, "missing": missing, "json_mismatch": mismatched,
         "feature_set": next(iter(feature_sets), None),
@@ -308,6 +354,45 @@ def evaluate_rates(loaded: dict, m0: dict, folds: list[dict], group_map: dict, n
     }
 
 
+def compare_groups(a: dict[str, float], b: dict[str, float], n_boot: int, seed: int) -> dict[str, Any]:
+    t = paired_test({g: a[g] - b[g] for g in b}, n_boot, seed)
+    return {k: t[k] for k in ("mean_delta", "ci95_bootstrap", "p_sign_flip", "groups_improved", "n_groups")}
+
+
+def evaluate_controls(
+    loaded: dict, controls: dict, ablation_root: Path, m0: dict, folds: list[dict], group_map: dict,
+    n_boot: int, seed: int,
+) -> dict[str, Any]:
+    """Exploratory: linear controls, plus any seed-42 M1 runs under ablation_root/<name>/."""
+    models = {
+        m: group_means(seed_mean_aucs(ld["runs"], m0, True), group_map)
+        for m, ld in loaded.items() if ld["runs"] and not ld["missing"]
+    }
+    base = group_means(record_aucs({r: m0[r]["p"] for r in m0}, m0, True), group_map)
+    out: dict[str, Any] = {"linear": {}, "ablations": {}}
+    for name, probs in controls.items():
+        g = group_means(record_aucs(probs, m0, True), group_map)
+        out["linear"][name] = {
+            "mean_auc": float(np.mean(list(g.values()))),
+            "vs_m0": compare_groups(g, base, n_boot, seed),
+            **{f"{m}_vs_this": compare_groups(v, g, n_boot, seed) for m, v in models.items()},
+        }
+    if "m1" not in models:
+        return out
+    full = group_means(record_aucs(loaded["m1"]["runs"][42], m0, True), group_map)
+    for d in sorted(p for p in ablation_root.glob("*") if p.is_dir()):
+        permuted = (d / "m1_perm").is_dir()
+        ld = load_model_runs(d / ("m1_perm" if permuted else "m1"), folds, m0, seeds=(42,), permuted=permuted)
+        if ld["missing"]:
+            out["ablations"][d.name] = {"status": f"partial: missing {len(ld['missing'])} folds"}
+            continue
+        g = group_means(record_aucs(ld["runs"][42], m0, True), group_map)
+        out["ablations"][d.name] = {
+            "mean_auc": float(np.mean(list(g.values()))), "vs_full_m1": compare_groups(g, full, n_boot, seed)
+        }
+    return out
+
+
 # --- reporting --------------------------------------------------------------
 
 
@@ -364,7 +449,7 @@ def render_readme(summary: dict) -> str:
         "over M0 does not isolate the CNN's contribution.",
         "- **H3:** the preregistration set no decision rule for H3; here \"beats\" means the 95% CI of the MAE "
         "reduction excludes 0.",
-        "- **Data quality:** the R-peak detector finds only about 39% of reference beats in `b03`; the JSON "
+        "- **Data quality:** beat detection is poor in 6 of 35 recordings (`rr_edr_qc.json`). The R-peak detector finds only about 39% of reference beats in `b03`; the JSON "
         "includes H1/H2 without its subject group.",
     ]
     if summary["hypotheses"]["H1"].get("status") == "protocol deviation":
@@ -372,7 +457,33 @@ def render_readme(summary: dict) -> str:
             "- **H1 deviation:** M2 was run with new 2 Hz window features instead of the preregistered v3 "
             "features, so its result is not confirmatory."
         )
+    lines += _render_controls(summary["exploratory_controls"])
     return "\n".join([*lines, README_END])
+
+
+def _render_controls(c: dict) -> list[str]:
+    lines = [
+        "",
+        "### Exploratory Controls (not part of the preregistered tests)",
+        "",
+        "| Linear control (trained on the same records as M1/M2) | Mean AUC | M1 − control | M2 − control |",
+        "| --- | :---: | :---: | :---: |",
+    ]
+    names = {"linear_v3_features": "Logistic regression, v3 features", "linear_v4_features": "Logistic regression, 2 Hz RR/EDR summaries"}
+    for key, label in names.items():
+        r = c["linear"][key]
+        cells = [
+            f"{t['mean_delta']:+.4f} {_ci(t['ci95_bootstrap'], 4)}" if (t := r.get(f"{m}_vs_this")) else "–"
+            for m in ("m1", "m2")
+        ]
+        lines.append(f"| {label} | {r['mean_auc']:.4f} | {cells[0]} | {cells[1]} |")
+    done = {k: v for k, v in c["ablations"].items() if "mean_auc" in v}
+    if done:
+        lines += ["", "| M1 ablation (seed 42) | Mean AUC | Change vs. full M1 | 95% CI |", "| --- | :---: | :---: | :---: |"]
+        for k, v in done.items():
+            t = v["vs_full_m1"]
+            lines.append(f"| `{k}` | {v['mean_auc']:.4f} | {t['mean_delta']:+.4f} | {_ci(t['ci95_bootstrap'], 4)} |")
+    return lines
 
 
 def update_readme(path: Path, section: str) -> None:
@@ -400,6 +511,7 @@ def main() -> None:
     ap.add_argument("--v4-dir", type=Path, default=Path("results/dl_cv_v4"))
     ap.add_argument("--v3-dir", type=Path, default=Path("results/dl_cv_v3"))
     ap.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    ap.add_argument("--rr-edr-dir", type=Path, default=Path("data/rr_edr_v4"))
     ap.add_argument("--subject-map", type=Path, default=Path("results/subject_map.json"))
     ap.add_argument("--output", type=Path, default=None, help="Default: <v4-dir>/summary_v4.json")
     ap.add_argument("--n-boot", type=int, default=20000)
@@ -413,9 +525,8 @@ def main() -> None:
     if len(folds) != N_FOLDS:
         raise ValueError(f"expected {N_FOLDS} outer folds, found {len(folds)}")
     _, group_map = load_subject_clusters(args.subject_map)
-    m0 = build_m0(
-        args.processed_dir, folds, group_map, args.v3_dir / "summary_rr_baseline_seed_42.json", args.workers
-    )
+    patients = load_v3_patients(args.processed_dir, group_map, args.workers)
+    m0 = build_m0(patients, folds, group_map, args.v3_dir / "summary_rr_baseline_seed_42.json")
 
     loaded = {m: load_model_runs(args.v4_dir / m, folds, m0) for m in ("m1", "m2")}
     status = {}
@@ -447,6 +558,11 @@ def main() -> None:
         if status[m] != "not run":
             h3[m] |= evaluate_rates(ld, m0, folds, group_map, args.n_boot, args.boot_seed)
 
+    controls = evaluate_controls(
+        loaded, linear_controls(patients, folds, args.rr_edr_dir), args.v4_dir / "ablations",
+        m0, folds, group_map, args.n_boot, args.boot_seed,
+    )
+
     summary = _round({
         "decision_rules": {"win": f"mean>=+{MARGIN} and CI lower>0", "tie": f"CI within +/-{MARGIN}", "loss": "CI upper<0"},
         "analysis_notes": ANALYSIS_NOTES,
@@ -457,6 +573,7 @@ def main() -> None:
         },
         "hypotheses": hyp,
         "H3": h3,
+        "exploratory_controls": controls,
     })
     out = args.output or args.v4_dir / "summary_v4.json"
     out.parent.mkdir(parents=True, exist_ok=True)

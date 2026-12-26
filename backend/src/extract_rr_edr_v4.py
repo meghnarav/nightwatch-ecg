@@ -83,6 +83,20 @@ def _agreement_rate(p1: np.ndarray, p2: np.ndarray, fs: float, tol_ms: float = 5
     return float(matched / max(len(p1), len(p2)))
 
 
+def _reference_match(peaks: np.ndarray, ref: np.ndarray, fs: float, tol_ms: float = 100.0) -> tuple[float, float]:
+    """Return (sensitivity, precision) of detected peaks against reference beats."""
+
+    def frac_near(a: np.ndarray, b: np.ndarray) -> float:
+        if len(a) == 0 or len(b) == 0:
+            return 0.0
+        j = np.searchsorted(b, a)
+        left = np.abs(a - b[np.clip(j - 1, 0, len(b) - 1)])
+        right = np.abs(a - b[np.clip(j, 0, len(b) - 1)])
+        return float(np.mean(np.minimum(left, right) <= tol_ms * 1e-3 * fs))
+
+    return frac_near(ref, peaks), frac_near(peaks, ref)
+
+
 def _highpass_detrend(x: np.ndarray, fs: float, cutoff: float = 0.005) -> np.ndarray:
     """Remove very slow drift (<0.005 Hz) while preserving 0.01-0.04 Hz CVHR."""
     nyq = 0.5 * fs
@@ -168,6 +182,15 @@ def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dic
         "n_samples_out": int(len(t_grid)),
         "status": "ok",
     }
+    # valid_rr_fraction only grades beats that were found, so it cannot reveal missed
+    # ones. PhysioNet's .qrs files are machine-made and unaudited, but independent.
+    if rec_path.with_suffix(".qrs").is_file():
+        ref = np.asarray(wfdb.rdann(str(rec_path), "qrs").sample)
+        sens, prec = _reference_match(p1, ref[ref < len(ecg)], fs)
+        qc["reference_beat_sensitivity"] = round(sens, 4)
+        qc["reference_beat_precision"] = round(prec, 4)
+        if min(sens, prec) < 0.9:
+            qc["status"] = "poor_beat_detection"
     return out, qc
 
 
@@ -177,6 +200,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=Path("data/rr_edr_v4"))
     parser.add_argument("--qc-out", type=Path, default=Path("results/dl_cv_v4/rr_edr_qc.json"))
     parser.add_argument("--fs-out", type=float, default=2.0)
+    parser.add_argument("--qc-only", action="store_true", help="Rewrite the QC JSON without touching the .npy files")
     args = parser.parse_args()
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -193,7 +217,8 @@ def main() -> None:
     qc_rows = []
     for hea in hea_files:
         arr, qc = process_record(hea.with_suffix(""), fs_out=args.fs_out)
-        np.save(args.output_dir / f"{hea.stem}.npy", arr)
+        if not args.qc_only:
+            np.save(args.output_dir / f"{hea.stem}.npy", arr)
         qc_rows.append(qc)
         print(f"{hea.stem}: agree={qc['detector_agreement']:.3f} valid_rr={qc['valid_rr_fraction']:.3f} shape={arr.shape}")
 
@@ -202,6 +227,7 @@ def main() -> None:
         "n_records": len(qc_rows),
         "mean_detector_agreement": round(float(np.mean([r["detector_agreement"] for r in qc_rows])), 4),
         "mean_valid_rr_fraction": round(float(np.mean([r["valid_rr_fraction"] for r in qc_rows])), 4),
+        "poor_beat_detection": [r["record"] for r in qc_rows if r["status"] == "poor_beat_detection"],
         "records": qc_rows,
     }
     args.qc_out.write_text(json.dumps(summary, indent=2))

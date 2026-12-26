@@ -50,6 +50,17 @@ Per-fold `metrics.json` files for both DL models are committed in `results/dl_cv
 - **No model beats the constant baseline on recording-level rate MAE:** Even `rr_baseline` (`21.01` min/hr MAE) is higher than simply predicting the training fold mean (`17.95 ± 6.53` min/hr MAE). Pooled validation F1 thresholding produces noisy recording-level rate estimates.
 - **No advantage from 5-min raw-waveform context here:** On these 35 recordings (24 inferred subject groups), `cnn_bilstm` did not beat `resnet1d` (`-0.0295 ± 0.0617` paired `within_record_auc`, `1/6` fold wins) and showed higher seed variance (`0.6138` to `0.6940`).
 
+## Deviations From the v4 Preregistration
+
+`PREREGISTRATION.md` (tag `v4-prereg`) is unchanged. What was actually done differs from it, or goes beyond it, as follows:
+
+- **Training length:** every model trains for a fixed 20 epochs and averages its last 3 epochs. The preregistered median best epoch is recorded but not used.
+- **Final model:** test predictions average the 4 inner-fold models; no single model is refit on the whole outer training set. Platt scaling is fit on single-model logits and applied to that average.
+- **M2 features:** an early M2 used new 2 Hz window summaries instead of the v3 features. Two of its test folds were seen (0.824 and 0.790) before it was corrected. M1's seed-42 test scores were also seen before the evaluation script was written.
+- **Permutation control:** a first version, which shuffled labels only within recordings, gave about 0.62 rather than 0.50. Recording-level prevalence alone therefore carries some within-record signal. Shuffling labels across recordings gives about 0.50. This control cannot detect subject overlap or normalization leakage.
+- **Augmentation:** the "±10% time-scaling" stretches a window and then squeezes it back, so it does almost nothing (correlation with the input was 0.998 on a sampled window).
+- **H3:** the preregistration names no model and no decision rule for it.
+
 ## Historical Exploratory Runs (Round 1 & Round 2, `seed=42`)
 
 Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the v3 `min_apnea_minutes=30`, subject-group weighting, and Welch CVHR/VLF fixes (single training seed `42`, unweighted recording averages):
@@ -67,6 +78,18 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 ![1D Grad-CAM for ResNet1D (Fold 1)](results/dl_cv/gradcam_resnet1d_fold1.png)
 
 *Qualitative / illustrative only — no randomized-weights sanity check has been run yet.*
+
+## Demo App
+
+A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them, and a Next.js dashboard shows the result. It runs the earlier `bilstm` model, not the v4 models. It needs the processed data and Docker:
+
+```sh
+python -m backend.src.run_cv          # trains the demo model and writes models/best_model.pt
+docker compose up --build             # API on :8000, plus the worker and database
+cd frontend && npm ci && npm run dev  # dashboard on :3000
+```
+
+To call the API from another origin, set `ALLOWED_ORIGINS` (comma-separated) or `ALLOWED_ORIGIN_REGEX`. Raw ECG uploads are deleted once a job completes or fails.
 
 ## Dataset Download
 
@@ -125,11 +148,31 @@ python -m backend.src.run_dl_cv \
 # Note: --per-record-norm matches Kaggle run_config ("per_record_norm": true),
 # though it is redundant on preprocess.py outputs (already z-scored per record).
 
-# 4. Run test suite
+# 4. Reproduce v4 (steps 1-3 for rr_baseline are needed first)
+python -m backend.src.extract_rr_edr_v4        # 2 Hz RR/EDR/mask arrays + beat-detection QC
+python -m backend.src.run_dl_cv_v4 --model m1  # 6 folds x 3 seeds; resumable
+python -m backend.src.run_dl_cv_v4 --model m2
+python -m backend.src.record_id_probe_v4
+python -m backend.src.evaluate_v4 --update-readme
+
+# 5. Run test suite
 pytest -v tests/ backend/tests/test_pipeline.py
 ```
 
+## Repository Layout
+
+| Path | Contents |
+| --- | --- |
+| `backend/src/*_v4.py`, `results/dl_cv_v4/` | v4 RR/EDR models, evaluation and results |
+| `backend/src/run_dl_cv.py`, `models_dl.py`, `splits_dl.py`, `metrics.py`, `results/dl_cv_v3/` | v3 benchmark, including the M0 baseline and the shared folds |
+| `backend/src/run_milestone1.py`, `run_experiments.py`, `run_cv.py`, `train_*.py`, `results/experiments_clean/` | Earlier logistic-regression, federated and differential-privacy experiments |
+| `backend/api/`, `backend/worker/`, `frontend/`, `docker-compose.yml` | Demo app: FastAPI service, job worker and Next.js dashboard |
+
 ## Limitations
+
+- **Few independent subjects:** only 15 of the 24 subject groups have a recording eligible for within-record AUC, so confidence intervals are wide and exclude healthy sleepers entirely.
+- **Beat detection:** the v4 detector agrees poorly with PhysioNet's reference beats in 6 of 35 recordings. In `b03` it finds about 39% of them, and the quality mask alone separates apnea from normal minutes (AUC 0.85).
+- **Offline only:** v4 normalizes each recording using the whole night, so its results do not carry over to real-time detection.
 
 - **No clinical AHI:** Reports **apnea minutes per scorable hour** (`flagged_minutes / scorable_hours`), never clinical PSG AHI or diagnostic severity tiers.
 - **Small, inferred-subject cohort:** 35 labeled single-lead recordings grouped into 24 suspected subject clusters (`c05`/`c06` forced duplicate; demographic matches marked `suspected_subject_group`).

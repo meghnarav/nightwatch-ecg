@@ -3,6 +3,14 @@
   "n_records": 35,
   "mean_detector_agreement": 0.9254,
   "mean_valid_rr_fraction": 0.9711,
+  "poor_beat_detection": [
+    "a02",
+    "a06",
+    "a17",
+    "b03",
+    "b04",
+    "b05"
+  ],
   "records": [
     {
       "record": "a01",
@@ -13,7 +21,9 @@
       "valid_rr_fraction": 0.9907,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 59140,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 1.0,
+      "reference_beat_precision": 1.0
     },
     {
       "record": "a02",
@@ -24,7 +34,9 @@
       "valid_rr_fraction": 0.9907,
       "mask_good_fraction": 1.0,
       "n_samples_out": 63640,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.9967,
+      "reference_beat_precision": 0.8237
     },
     {
       "record": "a03",
@@ -35,7 +47,9 @@
       "valid_rr_fraction": 0.9844,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 62700,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9958,
+      "reference_beat_precision": 0.9994
     },
     {
       "record": "a04",
@@ -46,7 +60,9 @@
       "valid_rr_fraction": 0.995,
       "mask_good_fraction": 0.9998,
       "n_samples_out": 59600,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9982,
+      "reference_beat_precision": 0.9986
     },
     {
       "record": "a05",
@@ -57,7 +73,9 @@
       "valid_rr_fraction": 0.9994,
       "mask_good_fraction": 1.0,
       "n_samples_out": 54390,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9983,
+      "reference_beat_precision": 0.9989
     },
     {
       "record": "a06",
@@ -68,7 +86,9 @@
       "valid_rr_fraction": 0.9938,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 61160,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.9977,
+      "reference_beat_precision": 0.8766
     },
     {
       "record": "a07",
@@ -79,7 +99,9 @@
       "valid_rr_fraction": 0.9799,
       "mask_good_fraction": 0.9996,
       "n_samples_out": 61210,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9994,
+      "reference_beat_precision": 0.9995
     },
     {
       "record": "a08",
@@ -90,7 +112,9 @@
       "valid_rr_fraction": 0.9964,
       "mask_good_fraction": 1.0,
       "n_samples_out": 60050,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9991,
+      "reference_beat_precision": 0.9991
     },
     {
       "record": "a09",
@@ -101,7 +125,9 @@
       "valid_rr_fraction": 0.9953,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 59760,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 1.0,
+      "reference_beat_precision": 0.9993
     },
     {
       "record": "a10",
@@ -112,7 +138,9 @@
       "valid_rr_fraction": 0.9989,
       "mask_good_fraction": 1.0,
       "n_samples_out": 62030,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9989,
+      "reference_beat_precision": 0.9994
     },
     {
       "record": "a11",
@@ -123,7 +151,9 @@
       "valid_rr_fraction": 0.9973,
       "mask_good_fraction": 1.0,
       "n_samples_out": 56160,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9985,
+      "reference_beat_precision": 0.9986
     },
     {
       "record": "a12",
@@ -134,7 +164,9 @@
       "valid_rr_fraction": 0.9505,
       "mask_good_fraction": 0.9724,
       "n_samples_out": 69240,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9624,
+      "reference_beat_precision": 0.9749
     },
     {
       "record": "a13",
@@ -145,7 +177,9 @@
       "valid_rr_fraction": 0.9952,
       "mask_good_fraction": 1.0,
       "n_samples_out": 59310,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9981,
+      "reference_beat_precision": 0.9982
     },
     {
       "record": "a14",
@@ -156,7 +190,9 @@
       "valid_rr_fraction": 0.9839,
       "mask_good_fraction": 0.9997,
       "n_samples_out": 62700,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9999,
+      "reference_beat_precision": 0.9999
     },
     {
       "record": "a15",
@@ -167,7 +203,9 @@
       "valid_rr_fraction": 0.998,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 61120,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9983,
+      "reference_beat_precision": 0.9987
     },
     {
       "record": "a16",
@@ -178,7 +216,9 @@
       "valid_rr_fraction": 0.9968,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 57760,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9979,
+      "reference_beat_precision": 0.9989
     },
     {
       "record": "a17",
@@ -189,7 +229,9 @@
       "valid_rr_fraction": 0.9945,
       "mask_good_fraction": 0.7542,
       "n_samples_out": 58090,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.7594,
+      "reference_beat_precision": 0.9795
     },
     {
       "record": "a18",
@@ -200,7 +242,9 @@
       "valid_rr_fraction": 0.996,
       "mask_good_fraction": 0.9998,
       "n_samples_out": 59140,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9998,
+      "reference_beat_precision": 0.9991
     },
     {
       "record": "a19",
@@ -211,7 +255,9 @@
       "valid_rr_fraction": 0.9998,
       "mask_good_fraction": 1.0,
       "n_samples_out": 60240,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9996,
+      "reference_beat_precision": 0.9997
     },
     {
       "record": "a20",
@@ -222,7 +268,9 @@
       "valid_rr_fraction": 0.9865,
       "mask_good_fraction": 0.9633,
       "n_samples_out": 61200,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.94,
+      "reference_beat_precision": 0.9813
     },
     {
       "record": "b01",
@@ -233,7 +281,9 @@
       "valid_rr_fraction": 0.9962,
       "mask_good_fraction": 1.0,
       "n_samples_out": 58340,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9989,
+      "reference_beat_precision": 0.9989
     },
     {
       "record": "b02",
@@ -244,7 +294,9 @@
       "valid_rr_fraction": 0.9941,
       "mask_good_fraction": 0.9886,
       "n_samples_out": 63410,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9766,
+      "reference_beat_precision": 0.998
     },
     {
       "record": "b03",
@@ -255,7 +307,9 @@
       "valid_rr_fraction": 0.9108,
       "mask_good_fraction": 0.4003,
       "n_samples_out": 52860,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.3916,
+      "reference_beat_precision": 0.9861
     },
     {
       "record": "b04",
@@ -266,7 +320,9 @@
       "valid_rr_fraction": 0.9011,
       "mask_good_fraction": 0.8277,
       "n_samples_out": 51460,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.7704,
+      "reference_beat_precision": 0.8696
     },
     {
       "record": "b05",
@@ -277,7 +333,9 @@
       "valid_rr_fraction": 0.8873,
       "mask_good_fraction": 0.9883,
       "n_samples_out": 51870,
-      "status": "ok"
+      "status": "poor_beat_detection",
+      "reference_beat_sensitivity": 0.8572,
+      "reference_beat_precision": 0.8816
     },
     {
       "record": "c01",
@@ -288,7 +346,9 @@
       "valid_rr_fraction": 0.9872,
       "mask_good_fraction": 0.9812,
       "n_samples_out": 57980,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9917,
+      "reference_beat_precision": 0.9966
     },
     {
       "record": "c02",
@@ -299,7 +359,9 @@
       "valid_rr_fraction": 0.9957,
       "mask_good_fraction": 0.9815,
       "n_samples_out": 60140,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9975,
+      "reference_beat_precision": 0.9971
     },
     {
       "record": "c03",
@@ -310,7 +372,9 @@
       "valid_rr_fraction": 0.9235,
       "mask_good_fraction": 0.9973,
       "n_samples_out": 54400,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9993,
+      "reference_beat_precision": 0.999
     },
     {
       "record": "c04",
@@ -321,7 +385,9 @@
       "valid_rr_fraction": 0.6439,
       "mask_good_fraction": 0.9613,
       "n_samples_out": 57740,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9845,
+      "reference_beat_precision": 0.9972
     },
     {
       "record": "c05",
@@ -332,7 +398,9 @@
       "valid_rr_fraction": 0.9875,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 55860,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9953,
+      "reference_beat_precision": 0.9935
     },
     {
       "record": "c06",
@@ -343,7 +411,9 @@
       "valid_rr_fraction": 0.987,
       "mask_good_fraction": 0.9999,
       "n_samples_out": 56080,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9947,
+      "reference_beat_precision": 0.9931
     },
     {
       "record": "c07",
@@ -354,7 +424,9 @@
       "valid_rr_fraction": 0.9925,
       "mask_good_fraction": 0.9991,
       "n_samples_out": 51380,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9919,
+      "reference_beat_precision": 0.9947
     },
     {
       "record": "c08",
@@ -365,7 +437,9 @@
       "valid_rr_fraction": 0.9712,
       "mask_good_fraction": 0.9988,
       "n_samples_out": 61680,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9815,
+      "reference_beat_precision": 0.9707
     },
     {
       "record": "c09",
@@ -376,7 +450,9 @@
       "valid_rr_fraction": 0.9977,
       "mask_good_fraction": 0.9732,
       "n_samples_out": 56100,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9984,
+      "reference_beat_precision": 0.9985
     },
     {
       "record": "c10",
@@ -387,7 +463,9 @@
       "valid_rr_fraction": 0.9915,
       "mask_good_fraction": 0.9763,
       "n_samples_out": 51700,
-      "status": "ok"
+      "status": "ok",
+      "reference_beat_sensitivity": 0.9983,
+      "reference_beat_precision": 0.9951
     }
   ]
 }
