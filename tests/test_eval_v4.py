@@ -8,6 +8,8 @@ import pytest
 import torch
 
 from backend.src.evaluate_v4 import (
+    _round,
+    rr_variability_control,
     README_ANCHOR,
     README_END,
     README_START,
@@ -129,3 +131,16 @@ def test_outer_fold_runs_on_synthetic_data(model, n_feats):
     assert np.isfinite(res["predictions"]["y_prob"]).all()
     if model == "m1":
         assert res["params"] == 2108  # M1 is unchanged
+
+
+def test_summary_values_are_json_serializable():
+    raw = {"a": np.float32(0.25), "b": [np.int64(3), np.bool_(True)], "c": {"d": 1.5}}
+    assert json.loads(json.dumps(_round(raw))) == {"a": 0.25, "b": [3, True], "c": {"d": 1.5}}
+
+
+def test_rr_variability_control_scores_each_minute(tmp_path):
+    arr = np.zeros((3, 360), dtype=np.float32)
+    arr[0, 120:240] = np.tile([-1.0, 1.0], 60)  # only the second minute varies
+    np.save(tmp_path / "a01.npy", arr)
+    score = rr_variability_control(["a01"], {"a01": 4}, tmp_path)["a01"]
+    assert score.tolist() == [0.0, 1.0, 0.0, 0.0]
