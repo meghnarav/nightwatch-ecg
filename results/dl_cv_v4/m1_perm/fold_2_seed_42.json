@@ -1,0 +1,40 @@
+{
+  "fold": 2,
+  "model": "m1",
+  "seed": 42,
+  "label_permutation": true,
+  "params": 2108,
+  "inner_best_epochs": [
+    3,
+    4,
+    1,
+    5
+  ],
+  "median_inner_best_epoch": 3,
+  "within_record_auc": 0.445283,
+  "pooled_roc_auc": 0.444614,
+  "pooled_pr_auc": 0.20601,
+  "record_rates": {
+    "a06": {
+      "true_min_per_hr": 24.2829,
+      "pred_min_per_hr": 24.4923
+    },
+    "a19": {
+      "true_min_per_hr": 24.502,
+      "pred_min_per_hr": 24.2814
+    },
+    "b02": {
+      "true_min_per_hr": 10.793,
+      "pred_min_per_hr": 24.3489
+    },
+    "b03": {
+      "true_min_per_hr": 9.9545,
+      "pred_min_per_hr": 23.9938
+    },
+    "c03": {
+      "true_min_per_hr": 0.0,
+      "pred_min_per_hr": 24.4827
+    }
+  },
+  "elapsed_sec": 54.72
+}
