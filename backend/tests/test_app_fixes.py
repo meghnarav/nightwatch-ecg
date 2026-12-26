@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import torch
 from fastapi.testclient import TestClient
+from src.model_meta import read_model_threshold
 from src.models import build_model
 import worker.worker as worker_mod
 from sqlalchemy.exc import OperationalError
@@ -107,3 +108,14 @@ def test_worker_loop_survives_a_database_outage(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         worker_mod.main()
     assert len(calls) == 2
+
+
+def test_model_threshold_comes_from_the_file_beside_the_checkpoint(tmp_path):
+    ckpt, meta = str(tmp_path / "best_model.pt"), tmp_path / "best_model_meta.json"
+    assert read_model_threshold(ckpt, 0.5) == 0.5
+    meta.write_text('{"locked_threshold": 0.43}')
+    assert read_model_threshold(ckpt, 0.5) == 0.43
+    meta.write_text('{"validation_operating_point": {"threshold": 0.31}}')
+    assert read_model_threshold(ckpt, 0.5) == 0.31
+    meta.write_text("{cut off")
+    assert read_model_threshold(ckpt, 0.5) == 0.5

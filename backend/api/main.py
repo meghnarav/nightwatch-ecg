@@ -16,11 +16,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 if __package__ == "backend.api":
+    from ..src.model_meta import read_model_threshold
     from ..src.models import MODEL_CLASSES
     from ..src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
     from .db import AnalysisJob, JobPayload, SessionLocal, init_db
 else:
     from api.db import AnalysisJob, JobPayload, SessionLocal, init_db
+    from src.model_meta import read_model_threshold
     from src.models import MODEL_CLASSES
     from src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
 
@@ -34,7 +36,10 @@ MODEL_VERSION = os.getenv(
     f"{MODEL_ARCH if MODEL_ARCH in MODEL_CLASSES else 'cnn'}-1d-v1",
 )
 # Locked validation threshold loaded from experiment artifact (never user-tuned).
-LOCKED_THRESHOLD = float(os.getenv("LOCKED_THRESHOLD", "0.50"))
+# The value saved with the model wins, as in the worker; the variable is a fallback.
+LOCKED_THRESHOLD = read_model_threshold(
+    MODEL_PATH, float(os.getenv("LOCKED_THRESHOLD", "0.50"))
+)
 
 
 def validate_model_checkpoint(model_path: str | None = None) -> Path:
@@ -64,6 +69,7 @@ if not logger.handlers:
     handler.setFormatter(logging.Formatter("%(message)s"))
     logger.addHandler(handler)
 logger.setLevel(logging.INFO)
+logger.propagate = False  # a library adds a root handler, which would print every line twice
 
 
 def _log_json(**fields):

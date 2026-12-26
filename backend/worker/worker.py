@@ -21,6 +21,7 @@ if __package__ == "backend.worker":
         init_db,
     )
     from ..src.evaluate import apnea_rate_summary
+    from ..src.model_meta import read_model_threshold
     from ..src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from ..src.preprocess import preprocess_signal
 else:
@@ -33,6 +34,7 @@ else:
         init_db,
     )
     from src.evaluate import apnea_rate_summary
+    from src.model_meta import read_model_threshold
     from src.models import MODEL_CLASSES, TemporalContextModel, build_model, build_temporal_windows
     from src.preprocess import preprocess_signal
 
@@ -48,6 +50,7 @@ if not logger.handlers:
     handler.setFormatter(logging.Formatter("%(message)s"))
     logger.addHandler(handler)
 logger.setLevel(logging.INFO)
+logger.propagate = False  # a library adds a root handler, which would print every line twice
 
 
 def _log_json(**fields):
@@ -58,24 +61,8 @@ def load_model_threshold(
     model_path: str | None = None,
     fallback: float | None = None,
 ) -> float | None:
-    """Load validation threshold from sidecar best_model_meta.json if present."""
-    path_str = MODEL_PATH if model_path is None else model_path
-    if not path_str:
-        return fallback
-    meta_path = Path(path_str).with_name("best_model_meta.json")
-    if not meta_path.is_file():
-        return fallback
-    try:
-        meta = json.loads(meta_path.read_text())
-    except Exception:
-        return fallback
-    for key in ("locked_threshold", "threshold"):
-        if meta.get(key) is not None:
-            return float(meta[key])
-    val_op = meta.get("validation_operating_point")
-    if isinstance(val_op, dict) and val_op.get("threshold") is not None:
-        return float(val_op["threshold"])
-    return fallback
+    """Validation threshold saved beside the checkpoint, else `fallback`."""
+    return read_model_threshold(MODEL_PATH if model_path is None else model_path, fallback)
 
 
 def load_inference_model(
