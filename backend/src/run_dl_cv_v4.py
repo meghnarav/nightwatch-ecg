@@ -6,8 +6,8 @@ Implements the preregistered v4 protocol:
 - Models:
     M1: 3-block depthwise-separable 1D CNN (16->32->32), GroupNorm, GELU,
         dropout 0.3, avg+max pool, linear head (<=30k params).
-    M2: M1 embedding concatenated with standardized physiological summary
-        features computed directly from the 5-min RR/EDR window (<=40k params).
+    M2: M1 embedding concatenated with the standardized v3 features that M0
+        uses: 22 per minute over a 5-minute context = 110 (<=40k params).
 - Trains with cosine decay, recording-balanced weights, light augmentation
   (+/-10% time scaling, amplitude jitter, channel dropout), and averages
   weights over the last few epochs.
@@ -21,11 +21,12 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import subprocess
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-import scipy.signal as sig
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -34,6 +35,13 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, Dataset
+
+try:
+    from .models_dl import _stack_feature_context, extract_rr_edr_features
+    from .preprocess import load_record, preprocess_signal
+except ImportError:
+    from models_dl import _stack_feature_context, extract_rr_edr_features
+    from preprocess import load_record, preprocess_signal
 
 
 def set_seed(seed: int) -> None:
@@ -51,49 +59,12 @@ def load_apnea_labels(data_dir: Path, rec_name: str) -> np.ndarray:
     return np.array([1 if s == "A" else 0 for s in ann.symbol], dtype=np.int64)
 
 
-def extract_window_features(win: np.ndarray, fs: float = 2.0) -> np.ndarray:
-    """Compact physiological features from a (3, T) RR/EDR/mask window."""
-    rr, edr, mask = win[0], win[1], win[2]
-    # Center minute is index [240:360] for a 5-min (600-sample) window
-    T = win.shape[1]
-    c_len = int(60 * fs)
-    c_lo = max(0, (T - c_len) // 2)
-    c_hi = min(T, c_lo + c_len)
-
-    def _stats(x: np.ndarray) -> list[float]:
-        return [
-            float(np.mean(x)),
-            float(np.std(x)),
-            float(np.median(x)),
-            float(np.percentile(x, 75) - np.percentile(x, 25)),
-        ]
-
-    # Welch CVHR / VLF band (0.01-0.04 Hz) and LF/HF proxies
-    nperseg = min(len(rr), 256)
-    freqs, psd = sig.welch(rr, fs=fs, nperseg=nperseg)
-    vlf_mask = (freqs >= 0.01) & (freqs <= 0.04)
-    lf_mask = (freqs > 0.04) & (freqs <= 0.15)
-    hf_mask = (freqs > 0.15) & (freqs <= 0.40)
-    vlf = float(np.trapezoid(psd[vlf_mask], freqs[vlf_mask])) if vlf_mask.any() else 0.0
-    lf = float(np.trapezoid(psd[lf_mask], freqs[lf_mask])) if lf_mask.any() else 0.0
-    hf = float(np.trapezoid(psd[hf_mask], freqs[hf_mask])) if hf_mask.any() else 0.0
-    total = vlf + lf + hf + 1e-8
-
-    feats = (
-        _stats(rr)
-        + _stats(edr)
-        + _stats(rr[c_lo:c_hi])
-        + _stats(edr[c_lo:c_hi])
-        + [
-            float(np.mean(mask)),
-            float(np.mean(mask[c_lo:c_hi])),
-            vlf / total,
-            lf / total,
-            hf / total,
-            math.log1p(vlf),
-        ]
-    )
-    return np.array(feats, dtype=np.float32)
+def extract_v3_features(raw_dir: Path, rec: str) -> np.ndarray:
+    """M0's features, rebuilt from raw ECG with the v3 code: (minutes, 110)."""
+    signal, labels = load_record(rec, raw_dir)
+    windows = preprocess_signal(signal, labels=labels)["windows"]
+    feats = np.stack([extract_rr_edr_features(w) for w in windows])
+    return _stack_feature_context(feats, context_minutes=5)
 
 
 def build_dataset_index(
@@ -102,9 +73,14 @@ def build_dataset_index(
     records: list[str],
     context_minutes: int = 2,
     fs: float = 2.0,
+    with_features: bool = True,
 ) -> dict[str, dict]:
-    """Load 2 Hz (3, T) arrays and minute labels once into memory."""
+    """Load 2 Hz (3, T) arrays, minute labels and (for M2) v3 features into memory."""
     cache = {}
+    v3_feats = {}
+    if with_features:
+        with ProcessPoolExecutor() as ex:
+            v3_feats = dict(zip(records, ex.map(extract_v3_features, [raw_dir] * len(records), records)))
     win_samples = int((2 * context_minutes + 1) * 60 * fs)
     half = int(context_minutes * 60 * fs)
     step = int(60 * fs)
@@ -121,17 +97,19 @@ def build_dataset_index(
         # Pad edges by reflecting/repeating boundary values
         padded = np.pad(arr, ((0, 0), (half, half)), mode="edge")
         windows = np.zeros((n_min, 3, win_samples), dtype=np.float32)
-        feats = []
         for m in range(n_min):
             lo = m * step
             hi = lo + win_samples
-            w = padded[:, lo:hi]
-            windows[m] = w
-            feats.append(extract_window_features(w, fs=fs))
+            windows[m] = padded[:, lo:hi]
+
+        # M1 takes no features; an empty array keeps stacking uniform.
+        feats = v3_feats.get(rec, np.zeros((n_min, 0), dtype=np.float32))
+        if len(feats) != n_min:
+            raise ValueError(f"{rec}: {len(feats)} v3 feature rows but {n_min} minutes")
 
         cache[rec] = {
             "windows": windows,
-            "features": np.stack(feats, axis=0),
+            "features": feats,
             "labels": labels,
         }
     return cache
@@ -231,7 +209,7 @@ class SeqCNN(nn.Module):
 
 
 class HybridSeqCNN(nn.Module):
-    """M2: M1 embedding concatenated with standardized physiological features (<=40k params)."""
+    """M2: M1 embedding concatenated with standardized v3 features (<=40k params)."""
 
     def __init__(self, feat_dim: int, in_ch: int = 3, dropout: float = 0.3) -> None:
         super().__init__()
@@ -507,7 +485,42 @@ def run_outer_fold(
         "pooled_pr_auc": round(pooled_pr, 6),
         "record_rates": rec_preds,
         "elapsed_sec": round(elapsed, 2),
+        # Popped by main() into a *_preds.npz sidecar; the paired evaluation needs it.
+        "predictions": {
+            "y_true": y_te,
+            "y_prob": test_probs,
+            "logit": test_logits,
+            "record_ids": np.array(rec_te, dtype=str),
+        },
     }
+
+
+RUN_CONFIG_KEYS = (
+    "epochs",
+    "lr",
+    "weight_decay",
+    "batch_size",
+    "context_minutes",
+    "min_apnea_minutes",
+    "label_permutation",
+)
+
+
+def get_git_sha() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def is_run_complete(json_path: Path, npz_path: Path, run_config: dict) -> bool:
+    """A run counts as done only with predictions saved under the same config."""
+    if not (json_path.is_file() and npz_path.is_file()):
+        return False
+    with np.load(npz_path) as d:
+        return json.loads(str(d["run_config"])) == run_config
 
 
 def main() -> None:
@@ -519,6 +532,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=Path("results/dl_cv_v4"))
     parser.add_argument("--model", choices=["m1", "m2"], default="m1")
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
+    parser.add_argument("--fold-indices", type=int, nargs="+", default=None, help="Run only these outer folds (1-6)")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -539,27 +553,44 @@ def main() -> None:
 
     all_recs = sorted({r for f in folds for k in ("train_records", "val_records", "test_records") for r in f[k]})
     print(f"Loading 2 Hz RR/EDR cache for {len(all_recs)} records...")
-    cache = build_dataset_index(args.rr_edr_dir, args.raw_dir, all_recs, context_minutes=args.context_minutes)
+    cache = build_dataset_index(
+        args.rr_edr_dir, args.raw_dir, all_recs,
+        context_minutes=args.context_minutes, with_features=args.model == "m2",
+    )
 
     if args.smoke_test:
         folds_to_run = [(1, folds[0])]
         seeds_to_run = [args.seeds[0]]
         args.epochs = min(args.epochs, 2)
     else:
-        folds_to_run = list(enumerate(folds, start=1))
+        folds_to_run = [
+            (k, f) for k, f in enumerate(folds, start=1) if args.fold_indices is None or k in args.fold_indices
+        ]
         seeds_to_run = args.seeds
 
     tag = f"{args.model}_perm" if args.label_permutation else args.model
     out_root = args.output_dir / tag
     out_root.mkdir(parents=True, exist_ok=True)
 
+    run_config = {k: getattr(args, k) for k in RUN_CONFIG_KEYS}
+    git_sha = get_git_sha()
+
     for seed in seeds_to_run:
         for fold_idx, fold_info in folds_to_run:
             out_file = out_root / f"fold_{fold_idx}_seed_{seed}.json"
-            if out_file.exists() and not args.smoke_test:
-                print(f"[skip] {out_file} exists")
+            npz_file = out_root / f"fold_{fold_idx}_seed_{seed}_preds.npz"
+            if not args.smoke_test and is_run_complete(out_file, npz_file, run_config):
+                print(f"[skip] {out_file} exists with matching config and predictions")
                 continue
             res = run_outer_fold(fold_idx, fold_info, args.model, seed, cache, group_map, args, device)
+            preds = res.pop("predictions")
+            res["run_config"] = run_config
+            res["git_sha"] = git_sha
+            feature_set = "v3_rr_edr" if args.model == "m2" else "none"
+            res["feature_set"] = feature_set
+            np.savez_compressed(
+                npz_file, run_config=json.dumps(run_config), git_sha=git_sha, feature_set=feature_set, **preds
+            )
             out_file.write_text(json.dumps(res, indent=2))
             print(
                 f"fold={fold_idx} seed={seed} params={res['params']} "
