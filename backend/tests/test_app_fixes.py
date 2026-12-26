@@ -11,7 +11,6 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 from src.model_meta import read_model_threshold
-from src.models import build_model
 import worker.worker as worker_mod
 from sqlalchemy.exc import OperationalError
 from worker.worker import load_inference_model, process_next_job
@@ -84,13 +83,14 @@ def test_upload_limit_rejects_oversize_and_fits_a_full_night(monkeypatch):
     assert res.status_code == 413
 
 
-def test_compose_arch_loads_the_checkpoint_run_cv_writes(tmp_path):
+def test_compose_loads_the_committed_model():
     compose = (Path(__file__).parents[2] / "docker-compose.yml").read_text()
     archs = {line.split(":")[1].split("#")[0].strip() for line in compose.splitlines() if "MODEL_ARCH" in line}
-    assert archs == {"bilstm"}
-    ckpt = tmp_path / "best_model.pt"
-    torch.save(build_model("bilstm").state_dict(), ckpt)
+    paths = {line.split(":")[1].strip() for line in compose.splitlines() if "MODEL_PATH" in line}
+    assert archs == {"m1"} and paths == {"/app/models/m1/best_model.pt"}
+    ckpt = Path(__file__).parents[2] / paths.pop().removeprefix("/app/")
     load_inference_model(str(ckpt), model_arch=archs.pop())
+    assert 0 < read_model_threshold(str(ckpt)) < 1
 
 
 def test_worker_loop_survives_a_database_outage(monkeypatch):

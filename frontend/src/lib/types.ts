@@ -14,17 +14,25 @@ export interface MinuteResult {
   flagged: boolean;
 }
 
+export interface SignalQuality {
+  reliable: boolean;
+  warnings: string[];
+  detector_agreement: number;
+  minutes_with_beats_pct: number;
+}
+
 export interface ScreeningResult {
   job_id: string;
   model_version: string;
   sample_rate: number;
   locked_threshold: number;
-  apnea_minutes_per_hour: number;
+  apnea_minutes_per_hour: number | null;
   flagged_minutes: number;
   scorable_minutes: number;
   unscorable_minutes: number;
   total_minutes: number;
   coverage_pct: number;
+  signal_quality?: SignalQuality | null;
   minutes: MinuteResult[];
   disclaimer: string;
 }

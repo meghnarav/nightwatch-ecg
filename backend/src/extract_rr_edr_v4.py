@@ -113,15 +113,28 @@ def _robust_zscore(x: np.ndarray) -> np.ndarray:
     return (x - med) / scale
 
 
-def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dict]:
-    rec = wfdb.rdrecord(str(rec_path))
-    ecg = rec.p_signal[:, 0].astype(np.float64)
-    fs = float(rec.fs)
+def extract_signals(ecg: np.ndarray, fs: float, fs_out: float = 2.0) -> tuple[np.ndarray, dict, np.ndarray]:
+    """RR, EDR and mask of one whole recording, its QC numbers, and the detected beats.
+
+    Used by both the study and the demo app, so that they cannot drift apart.
+    """
+    ecg = np.asarray(ecg, dtype=np.float64)
     duration_s = len(ecg) / fs
 
     p1 = _detect_rpeaks_primary(ecg, fs)
     p2 = _detect_rpeaks_secondary(ecg, fs)
     agree = _agreement_rate(p1, p2, fs, tol_ms=50.0)
+
+    t_grid = np.arange(0.0, duration_s, 1.0 / fs_out)
+    qc = {
+        "duration_min": round(duration_s / 60.0, 2),
+        "n_peaks_primary": int(len(p1)),
+        "n_peaks_secondary": int(len(p2)),
+        "detector_agreement": round(agree, 4),
+    }
+    failed = {"valid_rr_fraction": 0.0, "n_samples_out": int(len(t_grid)), "status": "failed_insufficient_valid_rr"}
+    if len(p1) < 2:
+        return np.zeros((3, len(t_grid)), dtype=np.float32), qc | failed, p1
 
     p1_ref = _parabolic_refine(ecg, p1)
     t_peaks = p1_ref / fs
@@ -139,20 +152,10 @@ def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dic
     valid = in_bounds & near_med
 
     valid_frac = float(valid.mean()) if len(valid) else 0.0
-    t_grid = np.arange(0.0, duration_s, 1.0 / fs_out)
 
     if valid.sum() < 4:
         arr = np.zeros((3, len(t_grid)), dtype=np.float32)
-        return arr, {
-            "record": rec_path.name,
-            "duration_min": round(duration_s / 60.0, 2),
-            "n_peaks_primary": int(len(p1)),
-            "n_peaks_secondary": int(len(p2)),
-            "detector_agreement": round(agree, 4),
-            "valid_rr_fraction": round(valid_frac, 4),
-            "n_samples_out": int(len(t_grid)),
-            "status": "failed_insufficient_valid_rr",
-        }
+        return arr, qc | failed | {"valid_rr_fraction": round(valid_frac, 4)}, p1
 
     rr_interp = np.interp(t_grid, t_rr[valid], rr[valid])
     edr_interp = np.interp(t_grid, t_rr[valid], edr[valid])
@@ -171,20 +174,24 @@ def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dic
     edr_norm = _robust_zscore(_highpass_detrend(edr_interp, fs_out, 0.005)).astype(np.float32)
 
     out = np.stack([rr_norm, edr_norm, mask], axis=0)
-    qc = {
-        "record": rec_path.name,
-        "duration_min": round(duration_s / 60.0, 2),
-        "n_peaks_primary": int(len(p1)),
-        "n_peaks_secondary": int(len(p2)),
-        "detector_agreement": round(agree, 4),
+    qc |= {
         "valid_rr_fraction": round(valid_frac, 4),
         "mask_good_fraction": round(float(mask.mean()), 4),
         "n_samples_out": int(len(t_grid)),
         "status": "ok",
     }
+    return out, qc, p1
+
+
+def process_record(rec_path: Path, fs_out: float = 2.0) -> tuple[np.ndarray, dict]:
+    rec = wfdb.rdrecord(str(rec_path))
+    ecg = rec.p_signal[:, 0].astype(np.float64)
+    fs = float(rec.fs)
+    out, qc, p1 = extract_signals(ecg, fs, fs_out)
+    qc = {"record": rec_path.name} | qc
     # valid_rr_fraction only grades beats that were found, so it cannot reveal missed
     # ones. PhysioNet's .qrs files are machine-made and unaudited, but independent.
-    if rec_path.with_suffix(".qrs").is_file():
+    if qc["status"] == "ok" and rec_path.with_suffix(".qrs").is_file():
         ref = np.asarray(wfdb.rdann(str(rec_path), "qrs").sample)
         sens, prec = _reference_match(p1, ref[ref < len(ecg)], fs)
         qc["reference_beat_sensitivity"] = round(sens, 4)

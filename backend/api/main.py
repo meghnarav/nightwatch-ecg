@@ -17,23 +17,21 @@ from fastapi.responses import JSONResponse
 
 if __package__ == "backend.api":
     from ..src.model_meta import read_model_threshold
-    from ..src.models import MODEL_CLASSES
     from ..src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
     from .db import AnalysisJob, JobPayload, SessionLocal, init_db
 else:
     from api.db import AnalysisJob, JobPayload, SessionLocal, init_db
     from src.model_meta import read_model_threshold
-    from src.models import MODEL_CLASSES
     from src.preprocess import SAMPLE_RATE, WINDOW_SAMPLES
 
 ALLOWED_EXTENSIONS = {".npy", ".csv"}
 # A full night at 100 Hz is about 24 MB as float64 .npy and more as CSV.
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(64 * 1024 * 1024)))
-MODEL_ARCH = os.getenv("MODEL_ARCH", "cnn").lower()
+MODEL_ARCH = os.getenv("MODEL_ARCH", "m1").lower()
 MODEL_PATH = os.getenv("MODEL_PATH", "")
 MODEL_VERSION = os.getenv(
     "MODEL_VERSION",
-    f"{MODEL_ARCH if MODEL_ARCH in MODEL_CLASSES else 'cnn'}-1d-v1",
+    f"{MODEL_ARCH}-1d-v1",
 )
 # Locked validation threshold loaded from experiment artifact (never user-tuned).
 # The value saved with the model wins, as in the worker; the variable is a fallback.
