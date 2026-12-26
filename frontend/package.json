@@ -1,5 +1,5 @@
 {
-  "name": "apnea-ecg-fl-frontend",
+  "name": "nightwatch-ecg-frontend",
   "version": "1.0.0",
   "private": true,
   "browserslist": [
@@ -25,5 +25,8 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "postcss": "$postcss"
   }
 }

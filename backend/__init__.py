@@ -1,1 +1,1 @@
-"""apnea-ecg-fl backend package."""
+"""nightwatch-ecg backend package."""

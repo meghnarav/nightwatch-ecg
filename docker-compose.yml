@@ -21,7 +21,7 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+psycopg2://apnea:apnea_dev_password@db:5432/apnea
-      MODEL_ARCH: cnn
+      MODEL_ARCH: bilstm  # run_cv writes a bilstm checkpoint to ./models
       MODEL_PATH: /app/models/best_model.pt
       LOCKED_THRESHOLD: "0.50"
     volumes:
@@ -37,7 +37,7 @@ services:
     command: ["python", "-m", "worker.worker"]
     environment:
       DATABASE_URL: postgresql+psycopg2://apnea:apnea_dev_password@db:5432/apnea
-      MODEL_ARCH: cnn
+      MODEL_ARCH: bilstm  # run_cv writes a bilstm checkpoint to ./models
       MODEL_PATH: /app/models/best_model.pt
       WORKER_LEASE_SECONDS: "120"
       WORKER_POLL_INTERVAL: "1.0"

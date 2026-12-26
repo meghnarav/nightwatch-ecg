@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     and_,
     create_engine,
+    delete,
     or_,
     select,
     update,
@@ -69,7 +70,7 @@ class AnalysisJob(Base):
 
 
 class JobPayload(Base):
-    """Temporary raw float32 ECG signal bytes; deleted immediately after completion."""
+    """Temporary raw float32 ECG signal bytes; deleted once a job completes or fails."""
 
     __tablename__ = "job_payloads"
 
@@ -87,7 +88,7 @@ def init_db(target_engine=None) -> None:
 
 
 def fail_exhausted_jobs(session: Session, now: datetime | None = None) -> int:
-    """Mark stale jobs whose lease expired and retries are exhausted as failed."""
+    """Fail stale jobs with no retries left, and drop the raw ECG of all failed jobs."""
     ts = now or utcnow()
     result = cast(
         CursorResult[Any],
@@ -104,6 +105,11 @@ def fail_exhausted_jobs(session: Session, now: datetime | None = None) -> int:
                 updated_at=ts,
             )
         ),
+    )
+    session.execute(
+        delete(JobPayload)
+        .where(JobPayload.job_id.in_(select(AnalysisJob.id).where(AnalysisJob.status == "failed")))
+        .execution_options(synchronize_session=False)
     )
     session.commit()
     return int(result.rowcount or 0)

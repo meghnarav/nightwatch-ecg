@@ -1,1 +1,1 @@
-"""FastAPI service package for apnea-ecg-fl."""
+"""FastAPI service package for nightwatch-ecg."""

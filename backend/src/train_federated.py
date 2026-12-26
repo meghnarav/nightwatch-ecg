@@ -548,6 +548,12 @@ def run_federated_training(
             global_model, patients, test_ids, device, batch_size, temporal=temporal
         )
 
+    if val_rec_outputs:
+        # These strategies test per-clinic models, so score those rather than the average.
+        best_val_score, _ = within_recording_selection_score(
+            val_rec_outputs, min_apnea_minutes=30, quality_filtered=True
+        )
+
     thr = op["threshold"] if op["threshold"] is not None else 0.5
     disagg = disaggregated_report(
         rec_outputs,
