@@ -1,0 +1,59 @@
+{
+  "fold": 4,
+  "model": "m1",
+  "seed": 42,
+  "label_permutation": false,
+  "params": 2108,
+  "inner_best_epochs": [
+    15,
+    16,
+    19,
+    3
+  ],
+  "median_inner_best_epoch": 15,
+  "within_record_auc": 0.90778,
+  "pooled_roc_auc": 0.932817,
+  "pooled_pr_auc": 0.871424,
+  "record_rates": {
+    "a05": {
+      "true_min_per_hr": 36.5563,
+      "pred_min_per_hr": 32.5814
+    },
+    "a10": {
+      "true_min_per_hr": 11.5116,
+      "pred_min_per_hr": 12.2682
+    },
+    "a15": {
+      "true_min_per_hr": 43.3792,
+      "pred_min_per_hr": 46.2277
+    },
+    "a20": {
+      "true_min_per_hr": 37.0588,
+      "pred_min_per_hr": 31.1768
+    },
+    "b04": {
+      "true_min_per_hr": 1.4019,
+      "pred_min_per_hr": 14.3516
+    },
+    "c04": {
+      "true_min_per_hr": 0.0,
+      "pred_min_per_hr": 14.4498
+    },
+    "c08": {
+      "true_min_per_hr": 0.0,
+      "pred_min_per_hr": 13.0813
+    }
+  },
+  "elapsed_sec": 654.15,
+  "run_config": {
+    "epochs": 20,
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "batch_size": 64,
+    "context_minutes": 4,
+    "min_apnea_minutes": 30,
+    "label_permutation": false
+  },
+  "git_sha": "84f4b5d",
+  "feature_set": "none"
+}
