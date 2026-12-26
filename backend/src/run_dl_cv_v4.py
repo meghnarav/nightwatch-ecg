@@ -21,8 +21,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import subprocess
 import time
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -536,8 +538,12 @@ def is_run_complete(json_path: Path, npz_path: Path, run_config: dict) -> bool:
     """A run counts as done only with predictions saved under the same config."""
     if not (json_path.is_file() and npz_path.is_file()):
         return False
-    with np.load(npz_path) as d:
-        return json.loads(str(d["run_config"])) == run_config
+    try:
+        json.loads(json_path.read_text())
+        with np.load(npz_path) as d:
+            return json.loads(str(d["run_config"])) == run_config and all(len(d[k]) for k in ("y_true", "y_prob"))
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
+        return False  # cut off mid-write: train it again
 
 
 def main() -> None:
@@ -585,6 +591,8 @@ def main() -> None:
         folds_to_run = [(1, folds[0])]
         seeds_to_run = [args.seeds[0]]
         args.epochs = min(args.epochs, 2)
+        if args.output_dir == Path("results/dl_cv_v4"):
+            args.output_dir = Path("runs/smoke_v4")  # never overwrite real results
     else:
         folds_to_run = [
             (k, f) for k, f in enumerate(folds, start=1) if args.fold_indices is None or k in args.fold_indices
@@ -616,10 +624,14 @@ def main() -> None:
             res["git_sha"] = git_sha
             feature_set = "v3_rr_edr" if args.model == "m2" else "none"
             res["feature_set"] = feature_set
+            # Write to temporary names first, so that a crash never leaves half a file.
+            tmp_npz, tmp_json = npz_file.with_suffix(".tmp.npz"), out_file.with_suffix(".tmp")
             np.savez_compressed(
-                npz_file, run_config=json.dumps(run_config), git_sha=git_sha, feature_set=feature_set, **preds
+                tmp_npz, run_config=json.dumps(run_config), git_sha=git_sha, feature_set=feature_set, **preds
             )
-            out_file.write_text(json.dumps(res, indent=2))
+            tmp_json.write_text(json.dumps(res, indent=2))
+            os.replace(tmp_npz, npz_file)
+            os.replace(tmp_json, out_file)
             print(
                 f"fold={fold_idx} seed={seed} params={res['params']} "
                 f"within_auc={res['within_record_auc']:.4f} pooled_auc={res['pooled_roc_auc']:.4f} "

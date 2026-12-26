@@ -11,6 +11,8 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 from src.models import build_model
+import worker.worker as worker_mod
+from sqlalchemy.exc import OperationalError
 from worker.worker import load_inference_model, process_next_job
 
 
@@ -88,3 +90,20 @@ def test_compose_arch_loads_the_checkpoint_run_cv_writes(tmp_path):
     ckpt = tmp_path / "best_model.pt"
     torch.save(build_model("bilstm").state_dict(), ckpt)
     load_inference_model(str(ckpt), model_arch=archs.pop())
+
+
+def test_worker_loop_survives_a_database_outage(monkeypatch):
+    calls = []
+
+    def flaky(**_):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OperationalError("select 1", {}, Exception("connection lost"))
+        raise KeyboardInterrupt  # stop the endless loop once it has come back
+
+    monkeypatch.setattr(worker_mod, "load_inference_model", lambda: (None, "t"))
+    monkeypatch.setattr(worker_mod, "process_next_job", flaky)
+    monkeypatch.setattr(worker_mod.time, "sleep", lambda _: None)
+    with pytest.raises(KeyboardInterrupt):
+        worker_mod.main()
+    assert len(calls) == 2

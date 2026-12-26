@@ -133,7 +133,7 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 A FastAPI service queues uploaded ECGs in PostgreSQL, a worker scores them, and a Next.js dashboard shows the result. It runs the earlier `bilstm` model, not the v4 models. It needs the processed data and Docker:
 
 ```sh
-python -m backend.src.run_cv --output-dir runs/cv_6fold  # trains the demo model and writes models/best_model.pt
+python -m backend.src.run_cv --output-dir runs/cv_6fold  # trains models/best_model.pt once; resumes if interrupted
 docker compose up --build             # API on :8000, plus the worker and database
 cd frontend && npm ci && npm run dev  # dashboard on :3000
 ```
@@ -197,19 +197,28 @@ python -m backend.src.run_dl_cv \
 # Note: --per-record-norm matches Kaggle run_config ("per_record_norm": true),
 # though it is redundant on preprocess.py outputs (already z-scored per record).
 
-# 4. Reproduce v4 (steps 1-3 for rr_baseline are needed first)
-python -m backend.src.extract_rr_edr_v4        # 2 Hz RR/EDR/mask arrays + beat-detection QC
-python -m backend.src.run_dl_cv_v4 --model m1  # 6 folds x 3 seeds; resumable
-python -m backend.src.run_dl_cv_v4 --model m2
-python -m backend.src.record_id_probe_v4
-# Controls and ablations: one output folder each, M1, for example
-python -m backend.src.run_dl_cv_v4 --model m1 --seeds 42 --drop-channel rr \
-  --output-dir results/dl_cv_v4/ablations/drop_rr
-python -m backend.src.evaluate_v4 --update-readme
+# 4. Reproduce v4: one command, safe to stop and rerun (see below)
+python -m backend.src.reproduce_v4
 
 # 5. Run test suite
 pytest -v tests/ backend/tests/
 ```
+
+### Rerunning v4
+
+`reproduce_v4` checks the setup, does whatever is missing, then evaluates. The finished runs are in this repository, so with the raw data in place it only prepares the signals and re-evaluates, with no retraining.
+
+```sh
+python -m backend.src.reproduce_v4 --check                      # progress and problems; changes nothing
+python -m backend.src.reproduce_v4                              # finish whatever is left, then evaluate
+python -m backend.src.reproduce_v4 --output-dir runs/my_rerun   # whole study from scratch, about 5 hours
+```
+
+- **Interrupted?** Run the same command again. Finished folds are kept, and only folds in progress are lost.
+- **Something failed?** Each batch is retried once. Logs are in `runs/reproduce_v4/`.
+- **Quick code check:** `python -m backend.src.run_dl_cv_v4 --smoke-test` writes to `runs/smoke_v4`, never to the real results.
+
+The record-ID probe is separate: `python -m backend.src.record_id_probe_v4`.
 
 ## Repository Layout
 

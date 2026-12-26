@@ -14,6 +14,7 @@ services:
       retries: 5
 
   api:
+    image: nightwatch-ecg-backend
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -33,6 +34,7 @@ services:
         condition: service_healthy
 
   worker:
+    image: nightwatch-ecg-backend
     build:
       context: ./backend
       dockerfile: Dockerfile

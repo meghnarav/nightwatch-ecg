@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from sqlalchemy.exc import SQLAlchemyError
 
 if __package__ == "backend.worker":
     from ..api.db import (
@@ -284,7 +285,12 @@ def main():
     worker_id = f"{socket.gethostname()}-{os.getpid()}"
     _log_json(event="worker_started", worker_id=worker_id, model_version=version)
     while True:
-        processed = process_next_job(model=model, worker_id=worker_id)
+        try:
+            processed = process_next_job(model=model, worker_id=worker_id)
+        except SQLAlchemyError as exc:
+            # A database restart must not stop the worker; an interrupted job's lease expires.
+            _log_json(event="worker_db_error", worker_id=worker_id, error=type(exc).__name__)
+            processed = None
         if processed is None:
             time.sleep(POLL_INTERVAL_SECONDS)
 
