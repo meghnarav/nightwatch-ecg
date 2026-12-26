@@ -398,6 +398,9 @@ def run_outer_fold(
     t0 = time.time()
     train_recs = sorted(set(fold_info["train_records"] + fold_info["val_records"]))
     test_recs = sorted(fold_info["test_records"])
+    if args.train_fraction < 1.0:
+        is_apnea = {r: cache[r]["labels"].sum() >= args.min_apnea_minutes for r in train_recs}
+        train_recs = subset_groups(train_recs, group_map, is_apnea, args.train_fraction, seed + fold_idx)
     rng = np.random.default_rng(seed + fold_idx * 100)
 
     # 4 inner grouped folds over outer training groups
@@ -495,6 +498,20 @@ def run_outer_fold(
     }
 
 
+CHANNELS = {"rr": 0, "edr": 1, "mask": 2}
+
+
+def subset_groups(records: list[str], group_map: dict[str, str], is_apnea: dict[str, bool], fraction: float, seed: int) -> list[str]:
+    """Learning-curve subset: a nested, class-stratified fraction of whole groups."""
+    rng = np.random.default_rng(seed)
+    keep: set[str] = set()
+    for cls in (True, False):
+        groups = sorted({group_map[r] for r in records if any(is_apnea[q] for q in records if group_map[q] == group_map[r]) == cls})
+        order = rng.permutation(groups)
+        keep |= set(order[: max(2, round(fraction * len(order)))])
+    return [r for r in records if group_map[r] in keep]
+
+
 RUN_CONFIG_KEYS = (
     "epochs",
     "lr",
@@ -539,6 +556,8 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-2)
     parser.add_argument("--context-minutes", type=int, default=2)
     parser.add_argument("--min-apnea-minutes", type=int, default=30)
+    parser.add_argument("--drop-channel", choices=sorted(CHANNELS), default=None, help="Ablation: zero one input channel")
+    parser.add_argument("--train-fraction", type=float, default=1.0, help="Learning curve: fraction of training groups")
     parser.add_argument("--smoke-test", action="store_true", help="Run only fold 1, seed 42, 2 epochs")
     parser.add_argument("--label-permutation", action="store_true", help="Negative control: shuffle train labels")
     args = parser.parse_args()
@@ -558,6 +577,10 @@ def main() -> None:
         context_minutes=args.context_minutes, with_features=args.model == "m2",
     )
 
+    if args.drop_channel:
+        for d in cache.values():
+            d["windows"][:, CHANNELS[args.drop_channel]] = 0.0
+
     if args.smoke_test:
         folds_to_run = [(1, folds[0])]
         seeds_to_run = [args.seeds[0]]
@@ -573,6 +596,11 @@ def main() -> None:
     out_root.mkdir(parents=True, exist_ok=True)
 
     run_config = {k: getattr(args, k) for k in RUN_CONFIG_KEYS}
+    # Recorded only when used, so that default runs keep their original config.
+    if args.drop_channel:
+        run_config["drop_channel"] = args.drop_channel
+    if args.train_fraction < 1.0:
+        run_config["train_fraction"] = args.train_fraction
     git_sha = get_git_sha()
 
     for seed in seeds_to_run:
