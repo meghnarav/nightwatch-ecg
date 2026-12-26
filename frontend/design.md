@@ -1,14 +1,19 @@
 # Dashboard design
 
-One question drives the page: **which minutes of this night look like apnea?** The answer
-is the largest text, the evidence is directly below it, and nothing competes with them.
+The page is laid out like the report a sleep lab hands over: what was recorded, what was
+found, the evidence, then how to read it. It should feel like an instrument, not a product
+launch. When in doubt, make it plainer.
 
-## Idea
+## Order
 
-Overnight ECGs are traditionally printed as a stack of strips on pink graph paper, one row
-per stretch of time. The night is shown the same way: one strip per hour, sixty minutes
-wide. The eye can compare 1:20 with 2:20 by looking straight down, which one long
-timeline squeezed into a single row can't offer.
+1. A thin header with the name and "Not for clinical use", always in view on opening.
+2. One toolbar row for choosing a recording.
+3. The finding as a sentence, with a ruled table of the figures behind it.
+4. The night as strips of ECG paper, one per hour and sixty minutes wide, so the same
+   minute of different hours lines up vertically.
+5. Longest stretches, interpretation and limits, sources.
+
+On a laptop the finding, the figures and the first strips fit on the first screen.
 
 ## Color
 
@@ -16,48 +21,45 @@ Color carries meaning or it isn't used.
 
 | Token | Value | Only used for |
 | --- | --- | --- |
-| `--ink` | `#17212e` | Text, the trace, the main button |
-| `--quiet` | `#566272` | Secondary text |
-| `--rule` | `#cfd5dc` | Dividers and control borders |
-| `--paper` | `#fff6f5` | Strip background |
-| `--grid` | `#f1cdca` | Graph-paper lines |
-| `--flag` | `#b4182d` | Flagged minutes, and the count of them |
-| `--below` | `#c9d0d9` | Scored minutes under the cutoff |
-| `--gap` | `#eceff2` | Minutes that could not be scored |
-| `--caution` | `#ffd84d` | The unreliable-signal notice, and nothing else |
-
-The page itself is white. There is no brand accent: a second bright color would compete
-with the red that means "flagged".
+| `--ink` | `#1b2733` | Text, the trace, the rule that opens a table |
+| `--quiet` | `#52606d` | Labels and secondary text |
+| `--rule` | `#cbd3da` | Dividers |
+| `--panel` | `#f2f5f7` | Header, button hover |
+| `--action` | `#1d4f73` | Things you can press: main button, links, focus ring |
+| `--paper`, `--grid` | `#fff8f7`, `#f0d3d0` | ECG paper |
+| `--flag` | `#b3202f` | Flagged minutes and error messages |
+| `--below` | `#bfc8d1` | Scored minutes under the cutoff |
+| `--gap` | `#e8ecef` | Minutes not scored, disabled buttons |
+| `--caution` | `#fff3c4` | The unreliable-signal notice |
 
 ## Type
 
-Atkinson Hyperlegible Next, drawn by the Braille Institute so that similar characters
-(0/O, 1/l) stay distinct. It suits a page of times and counts. It is served with the site.
+Source Sans 3, served with the site: a plain text face with clear figures.
 
-- Answer: 700, 30 to 50 px, tight leading, at most about 20 characters a line.
-- Section titles: 700, 18 px. Body: 400, 17 px, 1.5 leading, at most 62 characters a line.
-- Numbers in columns use tabular figures. Nothing is smaller than 14 px.
-- Sentence case everywhere. No all-caps labels, and no monospace for flavor.
+- Report title 24 px, section titles and the finding 19 px, everything else 16 px.
+  Table headings and the footer are 15 px. Nothing is smaller.
+- Hierarchy comes from order, weight and rules, not from size. No oversized numbers and no
+  colored words in headings.
+- Tabular figures in columns. Sentence case everywhere. No monospace for flavor.
 
 ## Layout
 
-- Left aligned, 1120 px at most. White space and one rule separate sections, not boxes.
-- No cards, pills, shadows, gradients or icons. Corners are 3 px, on controls only.
-- The strips take the full width. On phones they stay sixty minutes wide and get shorter.
+- Left aligned, 1080 px at most. Rules separate sections; a dark rule opens a table.
+- No cards, stat tiles, pills, shadows, gradients or icons. Corners are 3 px, on controls only.
+- On phones the tables stack and the strips stay sixty minutes wide.
 
 ## Behavior
 
 - The page opens on a finished example, never on an empty box.
 - Pointing, touching or using the arrow keys reads out one minute in words. The line for
   that readout is always there, so nothing jumps.
-- New results feed out hour by hour, once, in under a second. Reduced motion turns this off.
-- An unreliable signal is announced above the answer, with reasons, and the answer loses
-  its red.
+- New strips feed out once, in under a second. Reduced motion turns this off.
+- An unreliable signal is announced above the finding, with reasons.
 
 ## Words
 
-- Say what was found: "284 of 512 scored minutes look like apnea", not "Flagged: 284".
-- Name limits next to the result, not only in the footer.
-- Buttons say what happens: "Score this night live", "Save the result".
+- Neutral and exact, as in a lab report: "284 of 512 scored minutes (55%) look like apnea."
+- Name limits on the same page as the result.
+- Buttons name the action: "Score example night", "Open ECG file".
 - Errors say what to do next.
 - Never "diagnosis", "patient" or "AI-powered".
