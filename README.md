@@ -7,6 +7,7 @@ Subject-grouped 6-fold benchmark for minute-level sleep apnea detection from sin
 - **What this project does:** compares simple heart-rate features with deep learning for detecting sleep apnea minute by minute. The v3 benchmark tests raw-ECG networks (`resnet1d`, `cnn_bilstm`) against a feature baseline (`rr_baseline`, called M0 in v4). The preregistered v4 study tests small networks on beat-interval (RR) and ECG-derived respiration (EDR) signals: M1 uses the signals only, and M2 adds the v3 features.
 - **v4 finding:** both networks beat M0 on within-record ROC-AUC (M1 0.885, M2 0.845, M0 0.771), so H1 and H2 are wins under the preregistered rules. The simpler M1 scored highest. Its estimates of apnea minutes per hour also beat a constant guess (mean error 9.9 vs. 18.7).
 - **How much credit the networks deserve:** less than those wins suggest, because M0 is a weak baseline. Ranking minutes by RR variability alone, one number with no training, scores 0.837. M1 beats that by 0.048 (95% CI 0.014 to 0.084); M2 does not clearly beat it. This check was added after the results were seen.
+- **Test nights:** on PhysioNet's 35 test nights, M1 scores 0.946 on the 5 scorable people not in training and 0.912 on all 15. RR variability alone scores 0.901 and 0.869. Per-minute accuracy is 86.3%, below the best contest entries from 2000.
 - **v3 finding:** the feature baseline beat both raw-ECG networks, and no v3 model beat a constant guess for apnea minutes per hour.
 - **Evidence size:** within-record AUC rests on 15 subject groups from one dataset. This is not clinical validation.
 
@@ -110,6 +111,24 @@ M1 minus M2, paired by subject group: +0.0395 [-0.0044, +0.0889].
 Label-permutation control by seed, 0.5 expected: 0.419 (seed 42), 0.495 (seed 43), 0.369 (seed 44).
 <!-- v4-results:end -->
 
+## Test Nights: x01 to x35
+
+PhysioNet's 35 test nights, scored with the saved M1 model (`models/m1/`, trained on all 35 labeled nights). Nothing was trained or tuned. The rules were written into `backend/src/evaluate_test_set.py` before scoring, but they are not part of the v4 preregistration. x02 had already been compared with the answers for the demo page. To reproduce: `python -m backend.src.evaluate_test_set` (under a minute); output is in `results/test_set/`.
+
+"New" people match no training night under the study's own rule (same sex; age, height and weight within 1). The rest probably have another night in training.
+
+| Test nights | Nights / people (scored for AUC) | M1 within-night AUC [95% CI] | RR variability alone | M1 − RR variability [95% CI] | Sensitivity / specificity | Accuracy | Error in min/hr, model vs. constant |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **New people** | 12 / 7 (5) | **0.946** [0.909, 0.982] | 0.901 | +0.044 [0.013, 0.079] | 89.6% / 90.6% | 90.2% | 7.6 vs. 17.0 |
+| Probably in training | 23 / 18 (10) | **0.896** [0.867, 0.922] | 0.852 | +0.044 [0.002, 0.101] | 75.9% / 89.5% | 84.3% | 7.7 vs. 18.9 |
+| All | 35 / 25 (15) | **0.912** [0.887, 0.937] | 0.869 | +0.044 [0.013, 0.084] | 80.5% / 89.9% | 86.3% | 7.7 vs. 18.2 |
+
+- **Small sample:** the headline AUC rests on 5 new people. The gain over RR variability has a sign-flip p of 0.062, the smallest that 5 people can give. New people scoring above seen ones is probably down to which nights they are.
+- **Against the 2000 contest:** 86.3% accuracy over all minutes is below the five best [contest entries](https://physionet.org/content/challenge-2000/1.0.0/top-scores.html) on the same nights (87.3% to 92.6%). Those teams could submit several times and see their score.
+- **Apnea vs. healthy nights:** estimated minutes per hour separate the 20 nights with at least 100 apnea minutes from the 10 with under 5 with AUC 0.995 (1.000 for new people, 7 vs. 4). No cutoff was set in advance, so this is ranking only. These are extreme groups; the borderline nights are left out.
+- **Signal warning:** 5 nights would be marked unreliable (x08, x14, x15, x16, x17), including the two worst: x15 (41 of 200 apnea minutes caught) and x16 (187 false alarms).
+- **Minutes the app refuses to score** count as not flagged. The answers cover up to one more minute than the recording on 20 nights; those minutes are left out.
+
 ## Historical Exploratory Runs (Round 1 & Round 2, `seed=42`)
 
 Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the v3 `min_apnea_minutes=30`, subject-group weighting, and Welch CVHR/VLF fixes (single training seed `42`, unweighted recording averages):
@@ -130,9 +149,11 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 
 ## Demo App
 
-**Try it: [meghnarav.github.io/nightwatch-ecg](https://meghnarav.github.io/nightwatch-ecg/).** It opens on a finished example night and can score one live. The model runs inside your browser, so an ECG you open never leaves your device. The first run downloads about 30 MB.
+**Try it: [meghnarav.github.io/nightwatch-ecg](https://meghnarav.github.io/nightwatch-ecg/).** The site is a plain-language report on the whole project, with the working model inside it. It opens on a finished example night and can score one live. The model runs inside your browser, so an ECG you open never leaves your device. The first run downloads about 30 MB.
 
-The public site and the Docker version share the same dashboard and the same scoring code (`backend/src/screening.py`). The browser uses a NumPy copy of M1 instead of PyTorch; on all 70 recordings (34,395 minutes) it flags exactly the same minutes. Pushing to `main` republishes the site once every test passes. To build it yourself: `cd frontend && npm ci && npm run build:browser-demo` writes it to `frontend/out`.
+**The example night (x02)** is the first PhysioNet test recording whose age, sex, height and weight match nobody in the 35 training recordings; x01, used before, matches a07 and a16 and is probably the same person. The page shows the experts' published answers next to the model's: they agree on 427 of 469 minutes (204 of 209 apnea minutes caught, 37 of 260 normal minutes wrongly flagged). That is one night; see [Test Nights](#test-nights-x01-to-x35) for all 35. The charts are drawn from `frontend/src/data/`, which `python -m backend.src.build_report_data` rebuilds from the committed results.
+
+The public site and the Docker version share the same page and the same scoring code (`backend/src/screening.py`). The browser uses a NumPy copy of M1 instead of PyTorch; on all 70 recordings (34,395 minutes) it flags exactly the same minutes. Pushing to `main` republishes the site once every test passes. To build it yourself: `cd frontend && npm ci && npm run build:browser-demo` writes it to `frontend/out`.
 
 ### Run it with Docker
 
@@ -236,7 +257,7 @@ The record-ID probe is separate: `python -m backend.src.record_id_probe_v4`.
 | `backend/src/*_v4.py`, `results/dl_cv_v4/` | v4 RR/EDR models, evaluation and results |
 | `backend/src/run_dl_cv.py`, `models_dl.py`, `splits_dl.py`, `metrics.py`, `results/dl_cv_v3/` | v3 benchmark, including the M0 baseline and the shared folds |
 | `backend/src/run_milestone1.py`, `run_experiments.py`, `run_cv.py`, `train_*.py`, `results/experiments_clean/` | Earlier logistic-regression, federated and differential-privacy experiments |
-| `backend/api/`, `backend/worker/`, `frontend/`, `docker-compose.yml` | Demo app: FastAPI service, job worker and Next.js dashboard (look and wording: `frontend/design.md`) |
+| `backend/api/`, `backend/worker/`, `frontend/`, `docker-compose.yml` | Demo app: FastAPI service, job worker and Next.js report and dashboard (look and wording: `frontend/design.md`) |
 
 ## Limitations
 

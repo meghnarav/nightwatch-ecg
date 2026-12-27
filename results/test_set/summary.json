@@ -1,0 +1,943 @@
+{
+ "threshold": 0.5409,
+ "training_mean_minutes_per_hour": 22.2577,
+ "new_people": {
+  "n_nights": 12,
+  "n_people": 7,
+  "within_night_auc": {
+   "n_people": 5,
+   "m1": 0.9457,
+   "m1_ci95": [
+    0.9087,
+    0.9816
+   ],
+   "rr_variability": 0.9015,
+   "m1_minus_control": 0.0442,
+   "m1_minus_control_ci95": [
+    0.013,
+    0.0793
+   ],
+   "p_sign_flip": 0.0625,
+   "per_person": {
+    "x02": {
+     "m1": 0.9835,
+     "rr_variability": 0.9737
+    },
+    "x09": {
+     "m1": 0.9858,
+     "rr_variability": 0.8817
+    },
+    "x10": {
+     "m1": 0.9043,
+     "rr_variability": 0.8931
+    },
+    "x13": {
+     "m1": 0.8853,
+     "rr_variability": 0.8125
+    },
+    "x31": {
+     "m1": 0.9693,
+     "rr_variability": 0.9465
+    }
+   }
+  },
+  "minutes": {
+   "n": 5890,
+   "apnea": 2172,
+   "caught": 1947,
+   "false_alarms": 350,
+   "sensitivity": 0.8964,
+   "specificity": 0.9059,
+   "accuracy": 0.9024,
+   "accuracy_always_normal": 0.6312
+  },
+  "minutes_per_hour": {
+   "error": 7.5521,
+   "error_constant": 16.955,
+   "bias": 3.6841
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 7,
+   "n_healthy": 4,
+   "auc": 1.0,
+   "lowest_apnea": 27.2125,
+   "highest_healthy": 14.2737
+  }
+ },
+ "new_people_reliable_only": {
+  "n_nights": 11,
+  "n_people": 7,
+  "within_night_auc": {
+   "n_people": 5,
+   "m1": 0.9457,
+   "m1_ci95": [
+    0.9087,
+    0.9816
+   ],
+   "rr_variability": 0.9015,
+   "m1_minus_control": 0.0442,
+   "m1_minus_control_ci95": [
+    0.013,
+    0.0793
+   ],
+   "p_sign_flip": 0.0625,
+   "per_person": {
+    "x02": {
+     "m1": 0.9835,
+     "rr_variability": 0.9737
+    },
+    "x09": {
+     "m1": 0.9858,
+     "rr_variability": 0.8817
+    },
+    "x10": {
+     "m1": 0.9043,
+     "rr_variability": 0.8931
+    },
+    "x13": {
+     "m1": 0.8853,
+     "rr_variability": 0.8125
+    },
+    "x31": {
+     "m1": 0.9693,
+     "rr_variability": 0.9465
+    }
+   }
+  },
+  "minutes": {
+   "n": 5490,
+   "apnea": 2171,
+   "caught": 1946,
+   "false_alarms": 325,
+   "sensitivity": 0.8964,
+   "specificity": 0.9021,
+   "accuracy": 0.8998,
+   "accuracy_always_normal": 0.6046
+  },
+  "minutes_per_hour": {
+   "error": 6.9547,
+   "error_constant": 16.4866,
+   "bias": 2.735
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 7,
+   "n_healthy": 3,
+   "auc": 1.0,
+   "lowest_apnea": 27.2125,
+   "highest_healthy": 6.7675
+  }
+ },
+ "seen_people": {
+  "n_nights": 23,
+  "n_people": 18,
+  "within_night_auc": {
+   "n_people": 10,
+   "m1": 0.8957,
+   "m1_ci95": [
+    0.8667,
+    0.922
+   ],
+   "rr_variability": 0.852,
+   "m1_minus_control": 0.0437,
+   "m1_minus_control_ci95": [
+    0.0015,
+    0.1012
+   ],
+   "p_sign_flip": 0.084,
+   "per_person": {
+    "x01": {
+     "m1": 0.8638,
+     "rr_variability": 0.8089
+    },
+    "x05": {
+     "m1": 0.9203,
+     "rr_variability": 0.9193
+    },
+    "x07": {
+     "m1": 0.8901,
+     "rr_variability": 0.8555
+    },
+    "x12": {
+     "m1": 0.8592,
+     "rr_variability": 0.9183
+    },
+    "x14": {
+     "m1": 0.8023,
+     "rr_variability": 0.8215
+    },
+    "x15": {
+     "m1": 0.9474,
+     "rr_variability": 0.679
+    },
+    "x16": {
+     "m1": 0.9467,
+     "rr_variability": 0.9065
+    },
+    "x19": {
+     "m1": 0.8765,
+     "rr_variability": 0.8468
+    },
+    "x20": {
+     "m1": 0.9068,
+     "rr_variability": 0.8662
+    },
+    "x27": {
+     "m1": 0.9444,
+     "rr_variability": 0.8981
+    }
+   }
+  },
+  "minutes": {
+   "n": 11358,
+   "apnea": 4375,
+   "caught": 3322,
+   "false_alarms": 731,
+   "sensitivity": 0.7593,
+   "specificity": 0.8953,
+   "accuracy": 0.8429,
+   "accuracy_always_normal": 0.6148
+  },
+  "minutes_per_hour": {
+   "error": 7.7104,
+   "error_constant": 18.8789,
+   "bias": 0.9993
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 13,
+   "n_healthy": 6,
+   "auc": 1.0,
+   "lowest_apnea": 10.2719,
+   "highest_healthy": 10.0862
+  }
+ },
+ "seen_people_reliable_only": {
+  "n_nights": 19,
+  "n_people": 16,
+  "within_night_auc": {
+   "n_people": 8,
+   "m1": 0.896,
+   "m1_ci95": [
+    0.8766,
+    0.9165
+   ],
+   "rr_variability": 0.8738,
+   "m1_minus_control": 0.0222,
+   "m1_minus_control_ci95": [
+    -0.0057,
+    0.0433
+   ],
+   "p_sign_flip": 0.1406,
+   "per_person": {
+    "x01": {
+     "m1": 0.8638,
+     "rr_variability": 0.8089
+    },
+    "x05": {
+     "m1": 0.8922,
+     "rr_variability": 0.9049
+    },
+    "x07": {
+     "m1": 0.8901,
+     "rr_variability": 0.8555
+    },
+    "x12": {
+     "m1": 0.8592,
+     "rr_variability": 0.9183
+    },
+    "x16": {
+     "m1": 0.935,
+     "rr_variability": 0.8921
+    },
+    "x19": {
+     "m1": 0.8765,
+     "rr_variability": 0.8468
+    },
+    "x20": {
+     "m1": 0.9068,
+     "rr_variability": 0.8662
+    },
+    "x27": {
+     "m1": 0.9444,
+     "rr_variability": 0.8981
+    }
+   }
+  },
+  "minutes": {
+   "n": 9339,
+   "apnea": 3347,
+   "caught": 2734,
+   "false_alarms": 517,
+   "sensitivity": 0.8169,
+   "specificity": 0.9137,
+   "accuracy": 0.879,
+   "accuracy_always_normal": 0.6416
+  },
+  "minutes_per_hour": {
+   "error": 5.814,
+   "error_constant": 19.5192,
+   "bias": 2.2716
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 10,
+   "n_healthy": 6,
+   "auc": 1.0,
+   "lowest_apnea": 23.782,
+   "highest_healthy": 10.0862
+  }
+ },
+ "all": {
+  "n_nights": 35,
+  "n_people": 25,
+  "within_night_auc": {
+   "n_people": 15,
+   "m1": 0.9124,
+   "m1_ci95": [
+    0.8869,
+    0.9373
+   ],
+   "rr_variability": 0.8685,
+   "m1_minus_control": 0.0439,
+   "m1_minus_control_ci95": [
+    0.0129,
+    0.0836
+   ],
+   "p_sign_flip": 0.0106,
+   "per_person": {
+    "x01": {
+     "m1": 0.8638,
+     "rr_variability": 0.8089
+    },
+    "x02": {
+     "m1": 0.9835,
+     "rr_variability": 0.9737
+    },
+    "x05": {
+     "m1": 0.9203,
+     "rr_variability": 0.9193
+    },
+    "x07": {
+     "m1": 0.8901,
+     "rr_variability": 0.8555
+    },
+    "x09": {
+     "m1": 0.9858,
+     "rr_variability": 0.8817
+    },
+    "x10": {
+     "m1": 0.9043,
+     "rr_variability": 0.8931
+    },
+    "x12": {
+     "m1": 0.8592,
+     "rr_variability": 0.9183
+    },
+    "x13": {
+     "m1": 0.8853,
+     "rr_variability": 0.8125
+    },
+    "x14": {
+     "m1": 0.8023,
+     "rr_variability": 0.8215
+    },
+    "x15": {
+     "m1": 0.9474,
+     "rr_variability": 0.679
+    },
+    "x16": {
+     "m1": 0.9467,
+     "rr_variability": 0.9065
+    },
+    "x19": {
+     "m1": 0.8765,
+     "rr_variability": 0.8468
+    },
+    "x20": {
+     "m1": 0.9068,
+     "rr_variability": 0.8662
+    },
+    "x27": {
+     "m1": 0.9444,
+     "rr_variability": 0.8981
+    },
+    "x31": {
+     "m1": 0.9693,
+     "rr_variability": 0.9465
+    }
+   }
+  },
+  "minutes": {
+   "n": 17248,
+   "apnea": 6547,
+   "caught": 5269,
+   "false_alarms": 1081,
+   "sensitivity": 0.8048,
+   "specificity": 0.899,
+   "accuracy": 0.8632,
+   "accuracy_always_normal": 0.6204
+  },
+  "minutes_per_hour": {
+   "error": 7.6561,
+   "error_constant": 18.2193,
+   "bias": 1.9198
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 20,
+   "n_healthy": 10,
+   "auc": 0.995,
+   "lowest_apnea": 10.2719,
+   "highest_healthy": 14.2737
+  }
+ },
+ "all_reliable_only": {
+  "n_nights": 30,
+  "n_people": 23,
+  "within_night_auc": {
+   "n_people": 13,
+   "m1": 0.9151,
+   "m1_ci95": [
+    0.8929,
+    0.9387
+   ],
+   "rr_variability": 0.8845,
+   "m1_minus_control": 0.0306,
+   "m1_minus_control_ci95": [
+    0.0093,
+    0.051
+   ],
+   "p_sign_flip": 0.0181,
+   "per_person": {
+    "x01": {
+     "m1": 0.8638,
+     "rr_variability": 0.8089
+    },
+    "x02": {
+     "m1": 0.9835,
+     "rr_variability": 0.9737
+    },
+    "x05": {
+     "m1": 0.8922,
+     "rr_variability": 0.9049
+    },
+    "x07": {
+     "m1": 0.8901,
+     "rr_variability": 0.8555
+    },
+    "x09": {
+     "m1": 0.9858,
+     "rr_variability": 0.8817
+    },
+    "x10": {
+     "m1": 0.9043,
+     "rr_variability": 0.8931
+    },
+    "x12": {
+     "m1": 0.8592,
+     "rr_variability": 0.9183
+    },
+    "x13": {
+     "m1": 0.8853,
+     "rr_variability": 0.8125
+    },
+    "x16": {
+     "m1": 0.935,
+     "rr_variability": 0.8921
+    },
+    "x19": {
+     "m1": 0.8765,
+     "rr_variability": 0.8468
+    },
+    "x20": {
+     "m1": 0.9068,
+     "rr_variability": 0.8662
+    },
+    "x27": {
+     "m1": 0.9444,
+     "rr_variability": 0.8981
+    },
+    "x31": {
+     "m1": 0.9693,
+     "rr_variability": 0.9465
+    }
+   }
+  },
+  "minutes": {
+   "n": 14829,
+   "apnea": 5518,
+   "caught": 4680,
+   "false_alarms": 842,
+   "sensitivity": 0.8481,
+   "specificity": 0.9096,
+   "accuracy": 0.8867,
+   "accuracy_always_normal": 0.6279
+  },
+  "minutes_per_hour": {
+   "error": 6.2323,
+   "error_constant": 18.4073,
+   "bias": 2.4415
+  },
+  "apnea_vs_healthy_nights": {
+   "n_apnea": 17,
+   "n_healthy": 9,
+   "auc": 1.0,
+   "lowest_apnea": 23.782,
+   "highest_healthy": 10.0862
+  }
+ },
+ "nights": {
+  "x01": {
+   "person": "x01",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 522,
+   "apnea_minutes": 375,
+   "minutes_not_scored": 10,
+   "caught": 270,
+   "false_alarms": 14,
+   "true_min_per_hr": 43.1034,
+   "pred_min_per_hr": 33.694,
+   "unmatched_labels": 1
+  },
+  "x02": {
+   "person": "x02",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 469,
+   "apnea_minutes": 209,
+   "minutes_not_scored": 7,
+   "caught": 204,
+   "false_alarms": 37,
+   "true_min_per_hr": 26.7377,
+   "pred_min_per_hr": 33.0782,
+   "unmatched_labels": 0
+  },
+  "x03": {
+   "person": "x03",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 465,
+   "apnea_minutes": 12,
+   "minutes_not_scored": 3,
+   "caught": 5,
+   "false_alarms": 29,
+   "true_min_per_hr": 1.5484,
+   "pred_min_per_hr": 7.643,
+   "unmatched_labels": 0
+  },
+  "x04": {
+   "person": "x04",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 481,
+   "apnea_minutes": 0,
+   "minutes_not_scored": 15,
+   "caught": 0,
+   "false_alarms": 10,
+   "true_min_per_hr": 0.0,
+   "pred_min_per_hr": 6.1876,
+   "unmatched_labels": 1
+  },
+  "x05": {
+   "person": "x05",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 504,
+   "apnea_minutes": 316,
+   "minutes_not_scored": 0,
+   "caught": 300,
+   "false_alarms": 50,
+   "true_min_per_hr": 37.619,
+   "pred_min_per_hr": 39.5405,
+   "unmatched_labels": 1
+  },
+  "x06": {
+   "person": "x06",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 449,
+   "apnea_minutes": 0,
+   "minutes_not_scored": 10,
+   "caught": 0,
+   "false_alarms": 5,
+   "true_min_per_hr": 0.0,
+   "pred_min_per_hr": 6.7675,
+   "unmatched_labels": 1
+  },
+  "x07": {
+   "person": "x07",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 508,
+   "apnea_minutes": 239,
+   "minutes_not_scored": 1,
+   "caught": 166,
+   "false_alarms": 25,
+   "true_min_per_hr": 28.2283,
+   "pred_min_per_hr": 23.782,
+   "unmatched_labels": 1
+  },
+  "x08": {
+   "person": "x05",
+   "new_person": false,
+   "reliable": false,
+   "minutes": 517,
+   "apnea_minutes": 324,
+   "minutes_not_scored": 2,
+   "caught": 305,
+   "false_alarms": 19,
+   "true_min_per_hr": 37.6015,
+   "pred_min_per_hr": 35.1268,
+   "unmatched_labels": 0
+  },
+  "x09": {
+   "person": "x09",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 507,
+   "apnea_minutes": 167,
+   "minutes_not_scored": 0,
+   "caught": 167,
+   "false_alarms": 71,
+   "true_min_per_hr": 19.7633,
+   "pred_min_per_hr": 30.1468,
+   "unmatched_labels": 1
+  },
+  "x10": {
+   "person": "x10",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 509,
+   "apnea_minutes": 96,
+   "minutes_not_scored": 0,
+   "caught": 63,
+   "false_alarms": 30,
+   "true_min_per_hr": 11.3163,
+   "pred_min_per_hr": 18.5877,
+   "unmatched_labels": 1
+  },
+  "x11": {
+   "person": "x11",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 456,
+   "apnea_minutes": 13,
+   "minutes_not_scored": 62,
+   "caught": 5,
+   "false_alarms": 7,
+   "true_min_per_hr": 1.7105,
+   "pred_min_per_hr": 8.0344,
+   "unmatched_labels": 1
+  },
+  "x12": {
+   "person": "x12",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 527,
+   "apnea_minutes": 57,
+   "minutes_not_scored": 4,
+   "caught": 26,
+   "false_alarms": 10,
+   "true_min_per_hr": 6.4896,
+   "pred_min_per_hr": 10.893,
+   "unmatched_labels": 0
+  },
+  "x13": {
+   "person": "x13",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 506,
+   "apnea_minutes": 292,
+   "minutes_not_scored": 0,
+   "caught": 224,
+   "false_alarms": 27,
+   "true_min_per_hr": 34.6245,
+   "pred_min_per_hr": 29.7618,
+   "unmatched_labels": 0
+  },
+  "x14": {
+   "person": "x14",
+   "new_person": false,
+   "reliable": false,
+   "minutes": 490,
+   "apnea_minutes": 439,
+   "minutes_not_scored": 10,
+   "caught": 177,
+   "false_alarms": 2,
+   "true_min_per_hr": 53.7551,
+   "pred_min_per_hr": 26.5297,
+   "unmatched_labels": 0
+  },
+  "x15": {
+   "person": "x15",
+   "new_person": false,
+   "reliable": false,
+   "minutes": 498,
+   "apnea_minutes": 200,
+   "minutes_not_scored": 3,
+   "caught": 41,
+   "false_alarms": 6,
+   "true_min_per_hr": 24.0964,
+   "pred_min_per_hr": 10.2719,
+   "unmatched_labels": 0
+  },
+  "x16": {
+   "person": "x16",
+   "new_person": false,
+   "reliable": false,
+   "minutes": 514,
+   "apnea_minutes": 65,
+   "minutes_not_scored": 0,
+   "caught": 65,
+   "false_alarms": 187,
+   "true_min_per_hr": 7.5875,
+   "pred_min_per_hr": 30.9352,
+   "unmatched_labels": 1
+  },
+  "x17": {
+   "person": "x17",
+   "new_person": true,
+   "reliable": false,
+   "minutes": 400,
+   "apnea_minutes": 1,
+   "minutes_not_scored": 185,
+   "caught": 1,
+   "false_alarms": 25,
+   "true_min_per_hr": 0.15,
+   "pred_min_per_hr": 14.2737,
+   "unmatched_labels": 0
+  },
+  "x18": {
+   "person": "x18",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 458,
+   "apnea_minutes": 2,
+   "minutes_not_scored": 19,
+   "caught": 0,
+   "false_alarms": 2,
+   "true_min_per_hr": 0.262,
+   "pred_min_per_hr": 6.2362,
+   "unmatched_labels": 1
+  },
+  "x19": {
+   "person": "x19",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 487,
+   "apnea_minutes": 407,
+   "minutes_not_scored": 0,
+   "caught": 321,
+   "false_alarms": 18,
+   "true_min_per_hr": 50.1437,
+   "pred_min_per_hr": 41.2932,
+   "unmatched_labels": 0
+  },
+  "x20": {
+   "person": "x20",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 512,
+   "apnea_minutes": 264,
+   "minutes_not_scored": 25,
+   "caught": 180,
+   "false_alarms": 24,
+   "true_min_per_hr": 30.9375,
+   "pred_min_per_hr": 27.4606,
+   "unmatched_labels": 1
+  },
+  "x21": {
+   "person": "x16",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 509,
+   "apnea_minutes": 120,
+   "minutes_not_scored": 3,
+   "caught": 112,
+   "false_alarms": 126,
+   "true_min_per_hr": 14.1454,
+   "pred_min_per_hr": 29.386,
+   "unmatched_labels": 1
+  },
+  "x22": {
+   "person": "x17",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 481,
+   "apnea_minutes": 2,
+   "minutes_not_scored": 14,
+   "caught": 0,
+   "false_alarms": 1,
+   "true_min_per_hr": 0.2495,
+   "pred_min_per_hr": 4.2258,
+   "unmatched_labels": 1
+  },
+  "x23": {
+   "person": "x09",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 527,
+   "apnea_minutes": 119,
+   "minutes_not_scored": 0,
+   "caught": 119,
+   "false_alarms": 78,
+   "true_min_per_hr": 13.5484,
+   "pred_min_per_hr": 27.2125,
+   "unmatched_labels": 0
+  },
+  "x24": {
+   "person": "x06",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 428,
+   "apnea_minutes": 1,
+   "minutes_not_scored": 17,
+   "caught": 0,
+   "false_alarms": 0,
+   "true_min_per_hr": 0.1402,
+   "pred_min_per_hr": 4.6355,
+   "unmatched_labels": 1
+  },
+  "x25": {
+   "person": "x05",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 509,
+   "apnea_minutes": 290,
+   "minutes_not_scored": 9,
+   "caught": 181,
+   "false_alarms": 34,
+   "true_min_per_hr": 34.1847,
+   "pred_min_per_hr": 27.566,
+   "unmatched_labels": 1
+  },
+  "x26": {
+   "person": "x13",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 519,
+   "apnea_minutes": 344,
+   "minutes_not_scored": 1,
+   "caught": 306,
+   "false_alarms": 63,
+   "true_min_per_hr": 39.7688,
+   "pred_min_per_hr": 40.1632,
+   "unmatched_labels": 1
+  },
+  "x27": {
+   "person": "x27",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 497,
+   "apnea_minutes": 486,
+   "minutes_not_scored": 1,
+   "caught": 485,
+   "false_alarms": 9,
+   "true_min_per_hr": 58.672,
+   "pred_min_per_hr": 57.8204,
+   "unmatched_labels": 1
+  },
+  "x28": {
+   "person": "x27",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 495,
+   "apnea_minutes": 433,
+   "minutes_not_scored": 31,
+   "caught": 395,
+   "false_alarms": 49,
+   "true_min_per_hr": 52.4848,
+   "pred_min_per_hr": 53.2164,
+   "unmatched_labels": 0
+  },
+  "x29": {
+   "person": "x29",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 470,
+   "apnea_minutes": 0,
+   "minutes_not_scored": 24,
+   "caught": 0,
+   "false_alarms": 4,
+   "true_min_per_hr": 0.0,
+   "pred_min_per_hr": 10.0862,
+   "unmatched_labels": 0
+  },
+  "x30": {
+   "person": "x01",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 511,
+   "apnea_minutes": 326,
+   "minutes_not_scored": 2,
+   "caught": 288,
+   "false_alarms": 80,
+   "true_min_per_hr": 38.2779,
+   "pred_min_per_hr": 41.5659,
+   "unmatched_labels": 0
+  },
+  "x31": {
+   "person": "x31",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 557,
+   "apnea_minutes": 516,
+   "minutes_not_scored": 5,
+   "caught": 506,
+   "false_alarms": 10,
+   "true_min_per_hr": 55.5835,
+   "pred_min_per_hr": 49.0466,
+   "unmatched_labels": 0
+  },
+  "x32": {
+   "person": "x31",
+   "new_person": true,
+   "reliable": true,
+   "minutes": 538,
+   "apnea_minutes": 425,
+   "minutes_not_scored": 3,
+   "caught": 357,
+   "false_alarms": 3,
+   "true_min_per_hr": 47.3978,
+   "pred_min_per_hr": 35.5892,
+   "unmatched_labels": 0
+  },
+  "x33": {
+   "person": "x33",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 472,
+   "apnea_minutes": 3,
+   "minutes_not_scored": 2,
+   "caught": 0,
+   "false_alarms": 12,
+   "true_min_per_hr": 0.3814,
+   "pred_min_per_hr": 6.5303,
+   "unmatched_labels": 1
+  },
+  "x34": {
+   "person": "x34",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 474,
+   "apnea_minutes": 4,
+   "minutes_not_scored": 3,
+   "caught": 0,
+   "false_alarms": 14,
+   "true_min_per_hr": 0.5063,
+   "pred_min_per_hr": 6.7255,
+   "unmatched_labels": 1
+  },
+  "x35": {
+   "person": "x35",
+   "new_person": false,
+   "reliable": true,
+   "minutes": 482,
+   "apnea_minutes": 0,
+   "minutes_not_scored": 14,
+   "caught": 0,
+   "false_alarms": 0,
+   "true_min_per_hr": 0.0,
+   "pred_min_per_hr": 4.1938,
+   "unmatched_labels": 1
+  }
+ }
+}

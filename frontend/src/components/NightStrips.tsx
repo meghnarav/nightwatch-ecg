@@ -7,6 +7,7 @@ import { MinuteResult } from "@/lib/types";
 interface Props {
   minutes: MinuteResult[];
   threshold: number;
+  experts?: string;
   selected: number | null;
   onSelect: (minute: number) => void;
 }
@@ -31,7 +32,7 @@ function trace(row: MinuteResult[]): string {
 }
 
 /** The night as strips of ECG paper, one hour per row. */
-export function NightStrips({ minutes, threshold, selected, onSelect }: Props) {
+export function NightStrips({ minutes, threshold, experts, selected, onSelect }: Props) {
   const perRow = Math.min(60, Math.max(1, minutes.length));
   const rows = useMemo(() => {
     const out: MinuteResult[][] = [];
@@ -99,13 +100,23 @@ export function NightStrips({ minutes, threshold, selected, onSelect }: Props) {
                 >
                   <svg viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden="true">
                     <path className="s-gap" d={columns(row, (m) => (m.quality_ok ? null : 100))} />
-                    <path className="s-below" d={columns(row, (m) => (m.quality_ok && !m.flagged ? m.apnea_prob * 100 : null))} />
+                    <path
+                      className="s-below"
+                      d={columns(row, (m) => (m.quality_ok && !m.flagged ? m.apnea_prob * 100 : null))}
+                    />
                     <path className="s-flag" d={columns(row, (m) => (m.flagged ? m.apnea_prob * 100 : null))} />
                     <path className="s-cutoff" d={`M0 ${100 - threshold * 100}H${n}`} />
                     <path className="s-trace" d={trace(row)} />
                     {here !== null && <path className="s-here" d={`M${here + 0.5} 0V100`} />}
                   </svg>
                 </div>
+                {experts && (
+                  <svg className="strip-experts" viewBox="0 0 60 1" preserveAspectRatio="none" aria-hidden="true">
+                    <path
+                      d={row.map((_, i) => (experts[r * perRow + i] === "A" ? `M${i} 0H${i + 1}V1H${i}Z` : "")).join("")}
+                    />
+                  </svg>
+                )}
               </div>
               <span className="strip-count">{row.filter((m) => m.flagged).length} min</span>
             </div>

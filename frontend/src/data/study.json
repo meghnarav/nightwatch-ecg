@@ -1,0 +1,289 @@
+{
+ "auc": {
+  "m1": 0.884805,
+  "m2": 0.845265,
+  "rr_variability": 0.836757,
+  "m0": 0.771263,
+  "resnet1d": 0.689333,
+  "cnn_bilstm": 0.659833
+ },
+ "groups": [
+  {
+   "m0": 0.9522,
+   "m1": 0.9899
+  },
+  {
+   "m0": 0.9485,
+   "m1": 0.9881
+  },
+  {
+   "m0": 0.7531,
+   "m1": 0.9759
+  },
+  {
+   "m0": 0.8395,
+   "m1": 0.9351
+  },
+  {
+   "m0": 0.7638,
+   "m1": 0.9121
+  },
+  {
+   "m0": 0.6956,
+   "m1": 0.9092
+  },
+  {
+   "m0": 0.8429,
+   "m1": 0.9064
+  },
+  {
+   "m0": 0.8063,
+   "m1": 0.8972
+  },
+  {
+   "m0": 0.7453,
+   "m1": 0.8862
+  },
+  {
+   "m0": 0.7555,
+   "m1": 0.8782
+  },
+  {
+   "m0": 0.7908,
+   "m1": 0.875
+  },
+  {
+   "m0": 0.6535,
+   "m1": 0.8539
+  },
+  {
+   "m0": 0.6304,
+   "m1": 0.8081
+  },
+  {
+   "m0": 0.7303,
+   "m1": 0.784
+  },
+  {
+   "m0": 0.6613,
+   "m1": 0.6729
+  }
+ ],
+ "ablations": {
+  "context_1min": 0.815334,
+  "context_9min": 0.886041,
+  "drop_edr": 0.877323,
+  "drop_mask": 0.864907,
+  "drop_rr": 0.70369,
+  "label_permutation": 0.427956,
+  "train_groups_25pct": 0.796993,
+  "train_groups_50pct": 0.858388,
+  "train_groups_75pct": 0.876371
+ },
+ "full_m1_seed_42": 0.883174,
+ "rates": [
+  {
+   "record": "a01",
+   "true": 57.67,
+   "pred": 40.8
+  },
+  {
+   "record": "a02",
+   "true": 47.73,
+   "pred": 35.95
+  },
+  {
+   "record": "a03",
+   "true": 28.44,
+   "pred": 33.14
+  },
+  {
+   "record": "a04",
+   "true": 55.24,
+   "pred": 47.24
+  },
+  {
+   "record": "a05",
+   "true": 36.56,
+   "pred": 29.93
+  },
+  {
+   "record": "a06",
+   "true": 24.28,
+   "pred": 7.64
+  },
+  {
+   "record": "a07",
+   "true": 37.76,
+   "pred": 24.49
+  },
+  {
+   "record": "a08",
+   "true": 22.68,
+   "pred": 36.61
+  },
+  {
+   "record": "a09",
+   "true": 46.18,
+   "pred": 30.99
+  },
+  {
+   "record": "a10",
+   "true": 11.51,
+   "pred": 12.89
+  },
+  {
+   "record": "a11",
+   "true": 28.58,
+   "pred": 16.55
+  },
+  {
+   "record": "a12",
+   "true": 55.53,
+   "pred": 45.94
+  },
+  {
+   "record": "a13",
+   "true": 29.51,
+   "pred": 35.36
+  },
+  {
+   "record": "a14",
+   "true": 45.15,
+   "pred": 27.6
+  },
+  {
+   "record": "a15",
+   "true": 43.38,
+   "pred": 45.35
+  },
+  {
+   "record": "a16",
+   "true": 39.92,
+   "pred": 25.55
+  },
+  {
+   "record": "a17",
+   "true": 19.59,
+   "pred": 9.3
+  },
+  {
+   "record": "a18",
+   "true": 53.74,
+   "pred": 29.09
+  },
+  {
+   "record": "a19",
+   "true": 24.5,
+   "pred": 29.38
+  },
+  {
+   "record": "a20",
+   "true": 37.06,
+   "pred": 29.36
+  },
+  {
+   "record": "b01",
+   "true": 2.35,
+   "pred": 8.23
+  },
+  {
+   "record": "b02",
+   "true": 10.79,
+   "pred": 29.21
+  },
+  {
+   "record": "b03",
+   "true": 9.95,
+   "pred": 16.66
+  },
+  {
+   "record": "b04",
+   "true": 1.4,
+   "pred": 15.41
+  },
+  {
+   "record": "b05",
+   "true": 7.92,
+   "pred": 11.07
+  },
+  {
+   "record": "c01",
+   "true": 0.0,
+   "pred": 2.47
+  },
+  {
+   "record": "c02",
+   "true": 0.12,
+   "pred": 11.57
+  },
+  {
+   "record": "c03",
+   "true": 0.0,
+   "pred": 6.07
+  },
+  {
+   "record": "c04",
+   "true": 0.0,
+   "pred": 15.6
+  },
+  {
+   "record": "c05",
+   "true": 0.39,
+   "pred": 3.52
+  },
+  {
+   "record": "c06",
+   "true": 0.13,
+   "pred": 3.57
+  },
+  {
+   "record": "c07",
+   "true": 0.56,
+   "pred": 8.4
+  },
+  {
+   "record": "c08",
+   "true": 0.0,
+   "pred": 14.08
+  },
+  {
+   "record": "c09",
+   "true": 0.26,
+   "pred": 10.81
+  },
+  {
+   "record": "c10",
+   "true": 0.14,
+   "pred": 6.67
+  }
+ ],
+ "test_nights": {
+  "new_people": {
+   "nights": 12,
+   "people": 7,
+   "auc": 0.9457,
+   "rr_variability": 0.9015,
+   "sensitivity": 0.8964,
+   "specificity": 0.9059
+  },
+  "seen_people": {
+   "nights": 23,
+   "people": 18,
+   "auc": 0.8957,
+   "rr_variability": 0.852,
+   "sensitivity": 0.7593,
+   "specificity": 0.8953
+  },
+  "all": {
+   "nights": 35,
+   "people": 25,
+   "auc": 0.9124,
+   "rr_variability": 0.8685,
+   "sensitivity": 0.8048,
+   "specificity": 0.899
+  }
+ },
+ "rate_error": 9.902359,
+ "rate_error_constant": 18.737891
+}

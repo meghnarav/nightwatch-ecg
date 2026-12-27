@@ -126,8 +126,25 @@ def test_browser_reports_bad_files_instead_of_crashing():
 
 
 def test_example_shown_on_page_load_is_the_models_real_output():
-    raw = (ROOT / "frontend/public/examples/x01.npz").read_bytes()
-    fresh = json.loads(screening.screen_in_browser(ROOT / "models/m1", "x01.npz", raw, 100))["result"]
-    saved = json.loads((ROOT / "frontend/public/examples/x01.json").read_text())
+    raw = (ROOT / "frontend/public/examples/x02.npz").read_bytes()
+    fresh = json.loads(screening.screen_in_browser(ROOT / "models/m1", "x02.npz", raw, 100))["result"]
+    saved = json.loads((ROOT / "frontend/src/data/night.json").read_text())
     assert fresh["scorable_minutes"] == saved["scorable_minutes"] and fresh["flagged_minutes"] == saved["flagged_minutes"]
     assert [m["apnea_prob"] for m in fresh["minutes"]] == pytest.approx([m["apnea_prob"] for m in saved["minutes"]], abs=2e-4)
+
+
+def test_report_page_charts_match_the_study_results():
+    from backend.src.build_report_data import study_figures
+
+    assert json.loads((ROOT / "frontend/src/data/study.json").read_text()) == study_figures()
+
+
+def test_test_night_summary_matches_its_saved_predictions():
+    s = json.loads((ROOT / "results/test_set/summary.json").read_text())
+    with np.load(ROOT / "results/test_set/predictions.npz", allow_pickle=False) as f:
+        flagged = (f["prob"] >= s["threshold"]) & f["scored"]
+        new = np.isin(f["record"], [r for r, d in s["nights"].items() if d["new_person"]])
+        for name, use in [("all", new | True), ("new_people", new)]:
+            y, hit = f["y"][use], flagged[use]
+            assert s[name]["minutes"]["caught"] == (y & hit).sum()
+            assert s[name]["minutes"]["accuracy"] == pytest.approx((y == hit).mean(), abs=1e-4)

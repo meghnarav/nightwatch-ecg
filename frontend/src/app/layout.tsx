@@ -3,9 +3,9 @@ import "@fontsource-variable/source-sans-3";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Nightwatch: sleep apnea from an overnight ECG",
+  title: "Finding sleep apnea in a single heartbeat recording | Nightwatch ECG",
   description:
-    "Finds the minutes of an overnight ECG that look like sleep apnea. Research prototype, not for clinical use.",
+    "A plain-language report on detecting sleep apnea from one overnight ECG, with the working model. Research prototype, not for clinical use.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
