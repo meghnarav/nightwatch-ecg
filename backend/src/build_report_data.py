@@ -54,9 +54,9 @@ def study_figures() -> dict:
     def raw_ecg(model: str) -> float:
         aucs = [
             json.loads(p.read_text())["within_record_auc"]
-            for p in V3.glob(f"summary_{model}_seed_*.json")
+            for p in sorted(V3.glob(f"summary_{model}_seed_*.json"))
         ]
-        return float(np.mean([a["mean"] if isinstance(a, dict) else a for a in aucs]))
+        return round(float(np.mean([a["mean"] if isinstance(a, dict) else a for a in aucs])), 6)
 
     return {
         "auc": {
