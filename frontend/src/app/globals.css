@@ -150,6 +150,10 @@ h1 {
   text-wrap: balance;
 }
 
+main > section > .byline {
+  margin-top: 0.75rem;
+}
+
 main > section > .abstract {
   margin-top: 1rem;
   font-size: 1.25rem;

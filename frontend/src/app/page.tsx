@@ -44,6 +44,9 @@ export default function Page() {
         <main>
           <section className="opening">
             <h1>Finding sleep apnea in a single heartbeat recording</h1>
+            <p className="byline">
+              <strong>Meghna Ravikumar</strong>, 24BAI1134
+            </p>
             <p className="abstract">
               People with sleep apnea stop breathing, again and again, while they sleep. Testing for it usually means a night
               wearing several sensors. We asked how much could be learned from just one: the ECG, a recording of the
