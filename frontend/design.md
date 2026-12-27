@@ -7,7 +7,7 @@ wrote and printed. When in doubt, make it plainer.
 ## Order
 
 1. A thin header with the name and "Not for clinical use".
-2. The question, a short abstract, and one real night as the experts and the model marked it.
+2. The question, the author, a short abstract, and one real night as the experts and the model marked it.
    This picture is the project in one glance, so nothing comes before it but words.
 3. A four-line summary, for people who stop there.
 4. Problem, aim, approach, work, findings, the live model, novelty, use in healthcare,
