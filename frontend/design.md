@@ -1,8 +1,8 @@
 # Site design
 
-The site is a report on the project, written for someone with no background in medicine or
-computing, with the working model inside it. It should read like something a careful team
-wrote and printed. When in doubt, make it plainer.
+The site is a report on the project, written for a reader with no background in medicine or
+computing, with the working model inside it. It should read like a clear academic
+report: neutral, precise and understandable.
 
 ## Order
 
@@ -25,13 +25,13 @@ Color carries meaning or it isn't used.
 | `--quiet` | `#52606d` | Captions, labels |
 | `--rule` | `#cbd3da` | Dividers |
 | `--panel` | `#f2f5f7` | Header, the tool's control bar |
-| `--action` | `#1d4f73` | Things you can press, and our model in charts |
+| `--action` | `#1d4f73` | Controls, and the proposed model in charts |
 | `--paper`, `--grid` | `#fff8f7`, `#f0d3d0` | ECG paper, only behind heart signals |
 | `--flag` | `#b3202f` | Apnea, and error messages |
 | `--below`, `--gap` | `#bfc8d1`, `#e8ecef` | Scored minutes under the cutoff; minutes without a mark |
 | `--caution` | `#fff3c4` | The unreliable-signal notice |
 
-Other methods in charts are gray, so our model is the only one in color.
+Other methods in charts are gray, so the proposed model is the only one in color.
 
 ## Type
 
@@ -51,12 +51,18 @@ Source Sans 3, served with the site.
 
 - Every figure shows real data, read from `src/data`. Nothing is drawn by hand or simulated.
 - Each has a caption that says what is plotted and what to be careful about.
-- Scales start at 50 ("guessing") where 50 is what no skill looks like, and say so.
+- AUC scales start at 0.5, the result expected by chance, and say so.
 
 ## Words
 
-- Explain a term the first time it is needed, or avoid it. "AUC" becomes "correct choices
-  out of 100". The exact terms and margins of error live in the README.
+- Use an academic, neutral tone in plain sentences. Describe the project, the model and the results
+  rather than "we", and do not address the reader.
+- State findings without comment on their honesty, surprise or importance to the author. No
+  rhetorical questions, contractions, asides or conversational headings.
+- Prefer the ordinary word where it is equally exact. Neutral does not mean dense.
+- Explain a term the first time it is needed, or avoid it. Standard terms (AUC,
+  sensitivity, specificity, RR interval, ablation) are used, each defined once in plain words at first use.
+  People in the data are "participants". Confidence intervals are in the README.
 - State a limit next to the result it limits, not only in the limits chapter.
 - Say "could" about healthcare. Never "diagnosis" as something this does, and never "AI-powered".
 - Facts from outside the project carry a source.

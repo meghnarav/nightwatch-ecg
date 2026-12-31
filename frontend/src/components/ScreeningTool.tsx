@@ -38,7 +38,7 @@ async function scoreWithApi(file: File, sampleRate: number, onStatus: (s: string
   // Full nights can take minutes on a slow machine; give up after about 5.
   for (let attempt = 0; attempt < 375; attempt += 1) {
     const poll = await fetch(`${API_BASE}/api/v1/jobs/${job_id}`);
-    if (!poll.ok) throw new Error("Lost contact with the scoring service. Try again.");
+    if (!poll.ok) throw new Error("The connection to the scoring service was lost. Try again.");
     const job = (await poll.json()) as JobResponse;
     if (job.status === "failed") throw new Error(job.error || "Scoring failed.");
     if (job.status === "completed" && job.result) return job.result;
@@ -84,7 +84,7 @@ function Report({ source, result }: Shown) {
       <p className="finding">
         {scored === 0
           ? "No minute of this recording could be scored."
-          : `${flagged} of ${scored} scored minutes (${Math.round((flagged / scored) * 100)}%) look like apnea.`}
+          : `${flagged} of ${scored} scored minutes (${Math.round((flagged / scored) * 100)}%) were flagged as likely apnea.`}
       </p>
       <div className="facts">
         <dl>
@@ -136,23 +136,23 @@ export function ScreeningTool() {
       .then((res) => {
         if (!res.ok) throw new Error();
       })
-      .catch(() => setError("The scoring service isn’t running. Start it with “docker compose up”, then reload."));
+      .catch(() => setError("The scoring service is not running. Start it with “docker compose up”, then reload."));
   }, []);
 
   const score = useCallback(async (source: string, rate: number, load: () => Promise<File>, experts?: string) => {
     setBusy(true);
     setError("");
-    setStatus("Getting the recording…");
+    setStatus("Loading the recording…");
     try {
-      if (!Number.isFinite(rate) || rate <= 0) throw new Error("Enter the sample rate your ECG was recorded at.");
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error("Enter the sample rate of the ECG recording.");
       const file = await load();
       const result = await (BROWSER_DEMO ? screenInBrowser : scoreWithApi)(file, rate, setStatus);
       setShown({ source, result, experts });
       setSelected(null);
-      setStatus("Done.");
+      setStatus("Scoring complete.");
     } catch (err) {
       setStatus("");
-      setError(err instanceof TypeError ? "Couldn’t connect. Check your connection and try again." : (err as Error).message);
+      setError(err instanceof TypeError ? "Could not connect. Check your connection and try again." : (err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -160,7 +160,7 @@ export function ScreeningTool() {
 
   const loadSyntheticSample = async () => {
     const res = await fetch(`${API_BASE}/api/v1/sample`);
-    if (!res.ok) throw new Error("Couldn’t load the sample.");
+    if (!res.ok) throw new Error("The sample could not be loaded.");
     const sample = (await res.json()) as { filename: string; samples: number[] };
     return new File([sample.samples.join(",")], sample.filename, { type: "text/csv" });
   };
@@ -241,7 +241,7 @@ export function ScreeningTool() {
           <div className="readout-row">
             <p className="readout">
               {selected === null
-                ? "Select a minute to read its score."
+                ? "Select a minute to view its score."
                 : `${describeMinute(result.minutes[selected], result.locked_threshold)}${
                     experts?.[selected] ? ` Experts: ${experts[selected] === "A" ? "apnea" : "no apnea"}.` : ""
                   }`}

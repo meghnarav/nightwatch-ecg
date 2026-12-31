@@ -5,7 +5,8 @@ import example from "@/data/example.json";
 import study from "@/data/study.json";
 import night from "@/data/night.json";
 
-const of100 = (auc: number) => Math.round(auc * 100);
+const twoPlaces = (auc: number) => auc.toFixed(2);
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** Runs of true values as rectangles on a 0 to 100 tall strip. */
 function runs(on: boolean[]): string {
@@ -25,7 +26,7 @@ export function NightFigure() {
   const total = example.experts.length;
   const rows = [
     ["Experts", [...example.experts].map((c) => c === "A")],
-    ["Our model", night.minutes.slice(0, total).map((m) => m.flagged)],
+    ["Model", night.minutes.slice(0, total).map((m) => m.flagged)],
   ] as const;
   const hours = Array.from({ length: Math.floor(total / 60) + 1 }, (_, h) => h);
   return (
@@ -49,9 +50,9 @@ export function NightFigure() {
         </div>
       </div>
       <figcaption>
-        One person’s night, minute by minute, with apnea in red. The experts used breathing sensors. Our model had only the
-        heartbeat, and had not learned from this person. They agree on 427 of 469 minutes, which is better than on most
-        nights.
+        One night, minute by minute, with apnea shown in red. The experts used breathing sensors, while the model used
+        only the ECG. This participant does not appear to be in the training data. The two agree on 427 of 469 minutes,
+        which is better than on most nights.
       </figcaption>
     </figure>
   );
@@ -98,18 +99,18 @@ export function BeatsFigure() {
         </span>
       </HeartRate>
       <figcaption>
-        Heart rate in beats per minute, from the same person and night as above. Each stretch comes from the middle of the
-        experts’ longest unbroken run of that kind.
+        Heart rate in beats per minute, from the night shown above. Each segment is taken from the middle of the longest
+        continuous period that the experts labeled as that type.
       </figcaption>
     </figure>
   );
 }
 
 const METHODS = [
-  ["Small network on heartbeats", "Our model", study.auc.m1],
-  ["The same, plus hand-made measurements", "", study.auc.m2],
-  ["Heartbeat variation in that minute", "One measurement, no learning", study.auc.rr_variability],
-  ["Hand-made measurements", "Our starting point", study.auc.m0],
+  ["Small heartbeat network", "Proposed model", study.auc.m1],
+  ["Heartbeat network with predefined measurements", "", study.auc.m2],
+  ["RR variability within the minute", "Single measurement, no machine learning", study.auc.rr_variability],
+  ["Predefined measurements", "Baseline", study.auc.m0],
   ["Network on one minute of full ECG", "", study.auc.resnet1d],
   ["Network on five minutes of full ECG", "", study.auc.cnn_bilstm],
 ] as const;
@@ -127,20 +128,21 @@ export function MethodsFigure() {
             <span className="methods-track" aria-hidden="true">
               <span style={{ width: `${(auc - 0.5) * 200}%` }} />
             </span>
-            <span className="methods-value">{of100(auc)}</span>
+            <span className="methods-value">{twoPlaces(auc)}</span>
           </li>
         ))}
       </ol>
       <div className="methods-axis" aria-hidden="true">
         <span />
         <span>
-          <span>50, guessing</span>
-          <span>100, always right</span>
+          <span>0.5, chance</span>
+          <span>1.0, perfect</span>
         </span>
       </div>
       <figcaption>
-        Correct choices out of 100, on people each method had not learned from. The two full-ECG networks were scored in an
-        earlier round and averaged slightly differently, so compare them only roughly with the rest.
+        Mean within-night AUC, for participants excluded from each method’s training. The two full-ECG networks were
+        evaluated in an earlier stage and averaged slightly differently, so their comparison with the other methods is
+        approximate.
       </figcaption>
     </figure>
   );
@@ -151,32 +153,33 @@ export function PeopleFigure() {
   return (
     <figure className="people">
       <ul className="key">
-        <li className="dot-old">Hand-made measurements</li>
+        <li className="dot-old">Predefined measurements</li>
         <li className="dot-new">Heartbeat network</li>
       </ul>
       <ol>
         {study.groups.map((g, i) => (
-          <li key={i} title={`${of100(g.m0)} to ${of100(g.m1)}`}>
-            <span className="people-name">Person {i + 1}</span>
+          <li key={i} title={`${twoPlaces(g.m0)} to ${twoPlaces(g.m1)}`}>
+            <span className="people-name">P{i + 1}</span>
             <span className="people-track">
               <span className="people-line" style={{ left: `${x(g.m0)}%`, width: `${x(g.m1) - x(g.m0)}%` }} />
               <span className="people-dot dot-old" style={{ left: `${x(g.m0)}%` }} />
               <span className="people-dot dot-new" style={{ left: `${x(g.m1)}%` }} />
             </span>
-            <span className="methods-value">{of100(g.m1)}</span>
+            <span className="methods-value">{twoPlaces(g.m1)}</span>
           </li>
         ))}
       </ol>
       <div className="people-axis" aria-hidden="true">
         <span />
         <span>
-          <span>50, guessing</span>
-          <span>100</span>
+          <span>0.5, chance</span>
+          <span>1.0</span>
         </span>
       </div>
       <figcaption>
-        Correct choices out of 100 for each person, best first. The number on the right is the heartbeat network’s. People
-        are our best guess from age, sex, height and weight, as the collection doesn’t name them.
+        Within-night AUC for each participant (P1 to P15), from highest to lowest. The number on the right is for the heartbeat
+        network. Participants were inferred from age, sex, height and weight, because the collection does not identify
+        them.
       </figcaption>
     </figure>
   );
@@ -204,7 +207,7 @@ export function RatesFigure() {
           <path className="rates-grid" d="M0 20H60M0 40H60M20 0V60M40 0V60" />
           <path className="rates-perfect" d="M0 60L60 0" />
         </svg>
-        <span className="rates-label">Perfect estimates fall on this line</span>
+        <span className="rates-label">Line of exact agreement</span>
         {study.rates.map((r, i) => (
           <span
             key={r.record}
@@ -215,17 +218,18 @@ export function RatesFigure() {
           />
         ))}
       </div>
-      <p className="rates-x">Experts’ answer, minutes per hour</p>
+      <p className="rates-x">Expert labels, minutes per hour</p>
       <p className="readout">
         {point
           ? `Recording ${point.record}: experts ${Math.round(point.true)}, model ${Math.round(point.pred)} minutes per hour.`
-          : "Point at a dot to read that night."}
+          : "Select a point to view that night."}
       </p>
       <figcaption>
-        Minutes of each hour with apnea, for all 35 nights. Dots below the line are nights the model underestimated.
+        Minutes of each hour with apnea, for all 35 nights. Points below the line are nights that the model
+        underestimated.
       </figcaption>
       <details>
-        <summary>Show these numbers as a table</summary>
+        <summary>Show data as a table</summary>
         <div className="scroll-table">
           <table>
             <thead>
@@ -253,14 +257,14 @@ export function RatesFigure() {
 
 const a = study.ablations;
 const RELIED_ON = [
-  ["Everything in place", study.full_m1_seed_42],
-  ["Without the height of each beat", a.drop_edr],
-  ["Without the time between beats", a.drop_rr],
-  ["Seeing one minute at a time instead of five", a.context_1min],
-  ["Seeing nine minutes at a time", a.context_9min],
-  ["Learning from a quarter of the people", a.train_groups_25pct],
-  ["Learning from half of the people", a.train_groups_50pct],
-  ["Learning from three quarters of the people", a.train_groups_75pct],
+  ["Complete model", study.full_m1_seed_42],
+  ["Without R-peak amplitude", a.drop_edr],
+  ["Without RR intervals", a.drop_rr],
+  ["One minute of context instead of five", a.context_1min],
+  ["Nine minutes of context instead of five", a.context_9min],
+  ["Trained on 25% of participants", a.train_groups_25pct],
+  ["Trained on 50% of participants", a.train_groups_50pct],
+  ["Trained on 75% of participants", a.train_groups_75pct],
 ] as const;
 
 export function ReliedOnTable() {
@@ -268,15 +272,15 @@ export function ReliedOnTable() {
     <table className="relied">
       <thead>
         <tr>
-          <th>What we changed</th>
-          <th>Correct out of 100</th>
+          <th>Model version</th>
+          <th>AUC</th>
         </tr>
       </thead>
       <tbody>
         {RELIED_ON.map(([label, auc]) => (
           <tr key={label}>
             <td>{label}</td>
-            <td>{of100(auc)}</td>
+            <td>{twoPlaces(auc)}</td>
           </tr>
         ))}
       </tbody>
@@ -285,8 +289,8 @@ export function ReliedOnTable() {
 }
 
 const TEST_NIGHTS = [
-  ["New people", study.test_nights.new_people],
-  ["People it had probably met", study.test_nights.seen_people],
+  ["New participants", study.test_nights.new_people],
+  ["Participants probably in training", study.test_nights.seen_people],
   ["All 35 nights", study.test_nights.all],
 ] as const;
 
@@ -297,12 +301,12 @@ export function TestNightsTable() {
         <table>
           <thead>
             <tr>
-              <th>Out of 100</th>
+              <th>Measure</th>
               {TEST_NIGHTS.map(([label, g]) => (
                 <th key={label}>
                   {label}
                   <small>
-                    {g.nights} nights, {g.people} people
+                    {g.nights} nights, {g.people} participants
                   </small>
                 </th>
               ))}
@@ -311,16 +315,16 @@ export function TestNightsTable() {
           <tbody>
             {(
               [
-                ["Right choice between two minutes", (g) => g.auc],
-                ["The same, simple measurement", (g) => g.rr_variability],
-                ["Apnea minutes caught", (g) => g.sensitivity],
-                ["Normal minutes wrongly flagged", (g) => 1 - g.specificity],
-              ] as [string, (g: (typeof TEST_NIGHTS)[number][1]) => number][]
+                ["AUC, model", (g) => twoPlaces(g.auc)],
+                ["AUC, RR variability alone", (g) => twoPlaces(g.rr_variability)],
+                ["Sensitivity", (g) => percent(g.sensitivity)],
+                ["Specificity", (g) => percent(g.specificity)],
+              ] as [string, (g: (typeof TEST_NIGHTS)[number][1]) => string][]
             ).map(([label, value]) => (
               <tr key={label}>
                 <td>{label}</td>
                 {TEST_NIGHTS.map(([group, g]) => (
-                  <td key={group}>{of100(value(g))}</td>
+                  <td key={group}>{value(g)}</td>
                 ))}
               </tr>
             ))}
@@ -328,8 +332,8 @@ export function TestNightsTable() {
         </table>
       </div>
       <figcaption>
-        The first two rows use only nights with at least 30 apnea minutes: 5 new people and 10 others. “Probably met” means
-        another night in training has the same sex and nearly the same age, height and weight.
+        AUC is calculated only for nights with at least 30 apnea minutes, from 5 new participants and 10 others.
+        “Probably in training” means that a training night has the same sex and nearly the same age, height and weight.
       </figcaption>
     </figure>
   );

@@ -17,7 +17,7 @@ let lastId = 0;
 
 export async function fetchExample(record: string): Promise<File> {
   const res = await fetch(`${BASE_PATH}/examples/${record}.npz`);
-  if (!res.ok) throw new Error("Couldn’t download the example. Check your connection and try again.");
+  if (!res.ok) throw new Error("The example could not be downloaded. Check your connection and try again.");
   return new File([await res.blob()], `${record}.npz`);
 }
 
@@ -26,7 +26,7 @@ export async function screenInBrowser(
   sampleRate: number,
   onStatus: (status: string) => void
 ): Promise<ScreeningResult> {
-  if (file.size > MAX_FILE_BYTES) throw new Error("That file is over the 64 MB limit.");
+  if (file.size > MAX_FILE_BYTES) throw new Error("The file is over the 64 MB limit.");
   const bytes = await file.arrayBuffer();
   const active = (worker ??= new Worker(`${BASE_PATH}/demo/worker.js`, { type: "module" }));
   const id = ++lastId;
@@ -45,7 +45,7 @@ export async function screenInBrowser(
     const onError = () => {
       finish();
       worker = null;
-      reject(new Error("Python couldn’t start in this browser. Try a recent version of Chrome, Firefox or Safari."));
+      reject(new Error("The model could not start in this browser. Try a recent version of Chrome, Firefox or Safari."));
     };
     active.addEventListener("message", onMessage);
     active.addEventListener("error", onError);
