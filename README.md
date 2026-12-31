@@ -149,7 +149,7 @@ Preserved untouched in `results/dl_cv/` and `results/dl_cv_v2/` from before the 
 
 ## Demo App
 
-**Try it: [meghnarav.github.io/nightwatch-ecg](https://meghnarav.github.io/nightwatch-ecg/).** The site is a plain-language report on the whole project, with the working model inside it. It opens on a finished example night and can score one live. The model runs inside your browser, so an ECG you open never leaves your device. The first run downloads about 30 MB.
+**Try it: [meghnarav.github.io/nightwatch-ecg](https://meghnarav.github.io/nightwatch-ecg/).** The site is a report on the whole project, written for a general reader, with the working model inside it. It opens on a finished example night and can score one live. The model runs inside your browser, so an ECG you open never leaves your device. The first run downloads about 30 MB.
 
 **The example night (x02)** is the first PhysioNet test recording whose age, sex, height and weight match nobody in the 35 training recordings; x01, used before, matches a07 and a16 and is probably the same person. The page shows the experts' published answers next to the model's: they agree on 427 of 469 minutes (204 of 209 apnea minutes caught, 37 of 260 normal minutes wrongly flagged). That is one night; see [Test Nights](#test-nights-x01-to-x35) for all 35. The charts are drawn from `frontend/src/data/`, which `python -m backend.src.build_report_data` rebuilds from the committed results.
 
