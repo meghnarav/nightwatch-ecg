@@ -268,3 +268,7 @@ The record-ID probe is separate: `python -m backend.src.record_id_probe_v4`.
 - **Small, inferred-subject cohort:** 35 labeled single-lead recordings grouped into 24 suspected subject clusters (`c05`/`c06` forced duplicate; demographic matches marked `suspected_subject_group`).
 - **Context tensor memory:** 5-minute context windows (`(N, 5, 6000)` float32) take ~120 KB/window (~55 MB per 480-minute recording; ~2 GB across 35 records if materialized simultaneously).
 - **Not for clinical use:** Research benchmark only; not validated on wearables, arrhythmia patients, or independent external cohorts.
+
+## Copyright
+
+Copyright © 2027 Meghna Ravikumar
