@@ -271,4 +271,4 @@ The record-ID probe is separate: `python -m backend.src.record_id_probe_v4`.
 
 ## Copyright
 
-Copyright © 2027 Meghna Ravikumar
+Copyright © 2027 Meghna Ravikumar. All rights reserved. No part of this software may be reproduced or distributed without permission.
